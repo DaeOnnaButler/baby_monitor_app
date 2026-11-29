@@ -42,17 +42,17 @@ The application aims to combine accessible audio monitoring, maternal wellness t
 
 ## Phase 2 — Core Patient Functionality
 
-**Status: In progress**
+**Status:** Core prototype functionality implemented and tested
 
 ### Profile
 
 - [x] Create shared patient profile model.
 - [x] Create pregnancy calculation utility.
-- [ ] Implement and test persistent profile storage.
-- [ ] Implement and test editable profile information.
-- [ ] Add estimated due date management.
-- [ ] Add preferred name and baby nickname.
-- [ ] Display estimated gestational age.
+- [x] Implement and test persistent profile storage.
+- [x] Implement and test editable profile information.
+- [x] Add estimated due date management.
+- [x] Add preferred name and baby nickname.
+- [x] Display estimated gestational age.
 - [ ] Implement basic application settings.
 
 ### Home
@@ -275,3 +275,18 @@ No real participant information should be collected until appropriate security, 
 SoundScope is currently a development prototype. It is not a validated medical device and should not be used to diagnose medical conditions, assess fetal health, or replace professional healthcare.
 
 All research integrations, insurance verification systems, and clinical monitoring capabilities require additional feasibility assessment, validation, and appropriate approvals.
+
+**Testing results — November 29, 2026**
+
+- All 19 manual functionality tests passed.
+- All five related Dart files passed Flutter analysis.
+- Persistent profile storage verified on physical iPhone.
+- Pregnancy calculations and due date updates verified.
+- Local profile deletion verified.
+- Existing audio memories remain unaffected.
+
+**Remaining work**
+
+- Connect shared profile information to Home and Insights.
+- Implement secure account-specific storage.
+- Add automated unit and integration tests.
