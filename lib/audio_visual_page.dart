@@ -162,7 +162,7 @@ class _AudioVisualPageState extends State<AudioVisualPage> {
                                     dotData: const FlDotData(show: false),
                                     belowBarData: BarAreaData(
                                       show: true,
-                                      color: const Color(0xFFE91E63).withOpacity(0.3),
+                                      color: const Color(0xFFE91E63).withValues(alpha: 0.3),
                                     ),
                                   ),
                                 ],

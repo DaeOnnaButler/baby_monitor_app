@@ -169,7 +169,7 @@ class _MonitoringPageState extends State<MonitoringPage> {
                         labelText: 'Select Symptom',
                         border: OutlineInputBorder(),
                       ),
-                      value: _selectedSymptom,
+                      initialValue: _selectedSymptom,
                       items: _symptoms.map((String symptom) {
                         return DropdownMenuItem<String>(
                           value: symptom,
