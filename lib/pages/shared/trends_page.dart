@@ -1,4 +1,4 @@
-import 'dart:async'; 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
@@ -26,7 +26,6 @@ class _TrendsPageState extends State<TrendsPage> {
   String _kickElapsedTime = '00:00';
   bool _isKickTimerRunning = false;
 
-
   final Stopwatch _sessionStopwatch = Stopwatch();
   Timer? _sessionTimer;
   String _sessionTime = '00:00:00';
@@ -40,7 +39,6 @@ class _TrendsPageState extends State<TrendsPage> {
     super.dispose();
   }
 
- 
   void _startSession() {
     setState(() {
       _isSessionRunning = true;
@@ -56,7 +54,6 @@ class _TrendsPageState extends State<TrendsPage> {
     });
   }
 
-
   void _stopSession() {
     setState(() {
       _isSessionRunning = false;
@@ -64,7 +61,6 @@ class _TrendsPageState extends State<TrendsPage> {
     _sessionStopwatch.stop();
     _sessionTimer?.cancel();
   }
-  
 
   String _formatSessionTime(Duration duration) {
     String twoDigits(int n) => n.toString().padLeft(2, '0');
@@ -112,7 +108,7 @@ class _TrendsPageState extends State<TrendsPage> {
     final seconds = twoDigits(duration.inSeconds.remainder(60));
     return '$minutes:$seconds';
   }
-  
+
   // (The rest of your existing code remains the same)
   // ...
   final List<TimeSeriesData> kickData = [
@@ -145,7 +141,6 @@ class _TrendsPageState extends State<TrendsPage> {
     }
   }
 
-  
   Widget _buildSessionTimer() {
     return Card(
       elevation: 2,
@@ -176,7 +171,8 @@ class _TrendsPageState extends State<TrendsPage> {
               width: double.infinity,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _isSessionRunning ? Colors.redAccent : Colors.green,
+                  backgroundColor:
+                      _isSessionRunning ? Colors.redAccent : Colors.green,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 onPressed: _isSessionRunning ? _stopSession : _startSession,
@@ -230,16 +226,20 @@ class _TrendsPageState extends State<TrendsPage> {
                   backgroundColor: Colors.blueAccent,
                 ),
                 onPressed: _recordKick,
-                child: const Text('Record Kick', style: TextStyle(color: Colors.white)),
+                child: const Text('Record Kick',
+                    style: TextStyle(color: Colors.white)),
               ),
             const SizedBox(height: 10),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                backgroundColor: _isKickTimerRunning ? Colors.orange : Colors.blue,
+                backgroundColor:
+                    _isKickTimerRunning ? Colors.orange : Colors.blue,
               ),
               onPressed: _isKickTimerRunning ? _stopKickTimer : _startKickTimer,
-              child: Text(_isKickTimerRunning ? 'Stop Counter' : 'Start Counter', style: const TextStyle(color: Colors.white)),
+              child: Text(
+                  _isKickTimerRunning ? 'Stop Counter' : 'Start Counter',
+                  style: const TextStyle(color: Colors.white)),
             ),
           ],
         ),
@@ -251,7 +251,7 @@ class _TrendsPageState extends State<TrendsPage> {
     final filteredData = kickData.where((data) {
       final dataDate = data.time;
       return !dataDate.isBefore(_startDate) &&
-             !dataDate.isAfter(_endDate.add(const Duration(days: 1)));
+          !dataDate.isAfter(_endDate.add(const Duration(days: 1)));
     }).toList();
 
     if (filteredData.isEmpty) {
@@ -299,13 +299,16 @@ class _TrendsPageState extends State<TrendsPage> {
               gridData: const FlGridData(show: false),
               titlesData: FlTitlesData(
                 show: true,
-                rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                rightTitles:
+                    const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                topTitles:
+                    const AxisTitles(sideTitles: SideTitles(showTitles: false)),
                 bottomTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
                     getTitlesWidget: (value, meta) {
-                      final date = DateTime.fromMillisecondsSinceEpoch(value.toInt());
+                      final date =
+                          DateTime.fromMillisecondsSinceEpoch(value.toInt());
                       return SideTitleWidget(
                         axisSide: meta.axisSide,
                         space: 4,
@@ -424,10 +427,8 @@ class _TrendsPageState extends State<TrendsPage> {
           children: <Widget>[
             _buildSessionTimer(),
             const SizedBox(height: 20),
-
             _buildKickCounter(),
             const SizedBox(height: 20),
-
             const Text(
               'Filter Data',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
@@ -447,25 +448,20 @@ class _TrendsPageState extends State<TrendsPage> {
               ],
             ),
             const SizedBox(height: 20),
-
             const Text(
               'Fetal Kick Counts',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 10),
             _buildKickCountChart(),
-
             const SizedBox(height: 20),
-
             const Text(
               'Symptom Trends',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 10),
             _buildSymptomTrends(),
-            
             const SizedBox(height: 20),
-            
             const Text(
               'Vitals Trends',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),

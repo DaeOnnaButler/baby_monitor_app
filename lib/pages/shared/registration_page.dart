@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-
 // Enum must be defined outside of a class
 enum UserType { none, patient, provider }
 
@@ -19,7 +18,8 @@ class _RegistrationPageState extends State<RegistrationPage> {
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _dueDateController = TextEditingController();
-  final TextEditingController _healthcareProviderController = TextEditingController();
+  final TextEditingController _healthcareProviderController =
+      TextEditingController();
   final TextEditingController _credentialsController = TextEditingController();
   final TextEditingController _affiliationController = TextEditingController();
 
@@ -47,7 +47,8 @@ class _RegistrationPageState extends State<RegistrationPage> {
         title: const Text('Register'),
         centerTitle: true,
       ),
-      body: SingleChildScrollView( // Allows the page to scroll if the keyboard is visible
+      body: SingleChildScrollView(
+        // Allows the page to scroll if the keyboard is visible
         padding: const EdgeInsets.all(16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -72,7 +73,8 @@ class _RegistrationPageState extends State<RegistrationPage> {
                         color: _selectedUserType == UserType.patient
                             ? Colors.deepPurple
                             : Colors.grey,
-                        width: _selectedUserType == UserType.patient ? 2.0 : 1.0,
+                        width:
+                            _selectedUserType == UserType.patient ? 2.0 : 1.0,
                       ),
                     ),
                     child: const Text('Patient'),
@@ -91,7 +93,8 @@ class _RegistrationPageState extends State<RegistrationPage> {
                         color: _selectedUserType == UserType.provider
                             ? Colors.deepPurple
                             : Colors.grey,
-                        width: _selectedUserType == UserType.provider ? 2.0 : 1.0,
+                        width:
+                            _selectedUserType == UserType.provider ? 2.0 : 1.0,
                       ),
                     ),
                     child: const Text('Provider'),

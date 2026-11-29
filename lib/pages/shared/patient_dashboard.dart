@@ -42,7 +42,8 @@ class PatientDashboard extends StatelessWidget {
             Card(
               elevation: 2,
               child: ListTile(
-                leading: const Icon(Icons.calendar_today, color: Colors.deepPurple),
+                leading:
+                    const Icon(Icons.calendar_today, color: Colors.deepPurple),
                 title: const Text('Due Date'),
                 subtitle: const Text('December 31, 2024'),
                 trailing: const Icon(Icons.arrow_forward_ios),
@@ -67,7 +68,8 @@ class PatientDashboard extends StatelessWidget {
                   onTap: () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (context) => const MonitoringPage()),
+                      MaterialPageRoute(
+                          builder: (context) => const MonitoringPage()),
                     );
                   },
                 ),
@@ -77,7 +79,8 @@ class PatientDashboard extends StatelessWidget {
                   onTap: () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (context) => const TrendsPage()),
+                      MaterialPageRoute(
+                          builder: (context) => const TrendsPage()),
                     );
                   },
                 ),
@@ -87,7 +90,8 @@ class PatientDashboard extends StatelessWidget {
                   onTap: () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (context) => const SecureMessagingPage()),
+                      MaterialPageRoute(
+                          builder: (context) => const SecureMessagingPage()),
                     );
                   },
                 ),
@@ -105,14 +109,16 @@ class PatientDashboard extends StatelessWidget {
               child: Column(
                 children: [
                   ListTile(
-                    leading: const Icon(Icons.monitor_heart, color: Colors.blue),
+                    leading:
+                        const Icon(Icons.monitor_heart, color: Colors.blue),
                     title: const Text('Latest Kick Count'),
                     subtitle: const Text('10 kicks in 2 hours (2:30 PM)'),
                     onTap: () {},
                   ),
                   const Divider(),
                   ListTile(
-                    leading: const Icon(Icons.text_snippet, color: Colors.green),
+                    leading:
+                        const Icon(Icons.text_snippet, color: Colors.green),
                     title: const Text('Recent Symptom Log'),
                     subtitle: const Text('Fatigue, mild swelling (4:00 PM)'),
                     onTap: () {},

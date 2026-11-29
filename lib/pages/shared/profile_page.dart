@@ -46,14 +46,14 @@ class _ProfilePageState extends State<ProfilePage> {
   /// Simulates logging out the user and returns to the login screen.
   void _logout() {
     // In a real app, you would clear user session, tokens, etc.
-    
+
     // Navigate back to the login page and remove all other pages from the stack.
     // Navigator.of(context).pushAndRemoveUntil(
     //   MaterialPageRoute(builder: (context) => const LoginPage()),
     //   (Route<dynamic> route) => false,
     // );
-    
-     ScaffoldMessenger.of(context).showSnackBar(
+
+    ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Successfully logged out.'),
         backgroundColor: Colors.redAccent,
@@ -136,7 +136,8 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   /// A reusable widget to create a card with a title and a list of details.
-  Widget _buildInfoCard({required String title, required Map<IconData, String> details}) {
+  Widget _buildInfoCard(
+      {required String title, required Map<IconData, String> details}) {
     return Card(
       elevation: 2,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -164,7 +165,7 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
   }
-  
+
   /// Builds the Edit Profile and Logout buttons.
   Widget _buildActionButtons() {
     return Column(
@@ -172,7 +173,8 @@ class _ProfilePageState extends State<ProfilePage> {
         ElevatedButton(
           style: ElevatedButton.styleFrom(
             minimumSize: const Size(double.infinity, 50), // Full width
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
           onPressed: () {
             // Navigate to an "Edit Profile" page
@@ -184,10 +186,12 @@ class _ProfilePageState extends State<ProfilePage> {
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(double.infinity, 50),
             side: const BorderSide(color: Colors.redAccent),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
           onPressed: _logout,
-          child: const Text('Logout', style: TextStyle(color: Colors.redAccent)),
+          child:
+              const Text('Logout', style: TextStyle(color: Colors.redAccent)),
         ),
       ],
     );

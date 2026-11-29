@@ -16,7 +16,7 @@ class _MonitoringPageState extends State<MonitoringPage> {
   late Timer _timer;
   int _start = 0;
   bool _isTimerRunning = false;
-  
+
   // Symptom Tracker State
   String? _selectedSymptom;
   final List<String> _symptoms = [
@@ -93,12 +93,14 @@ class _MonitoringPageState extends State<MonitoringPage> {
                   children: [
                     const Text(
                       'Fetal Kick Counter',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                      style:
+                          TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 10),
                     Text(
                       'Kicks: $_kickCount',
-                      style: const TextStyle(fontSize: 48, fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                          fontSize: 48, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 10),
                     Row(
@@ -109,7 +111,8 @@ class _MonitoringPageState extends State<MonitoringPage> {
                           icon: const Icon(Icons.favorite),
                           label: const Text('Add Kick'),
                           style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 20, vertical: 12),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -117,7 +120,8 @@ class _MonitoringPageState extends State<MonitoringPage> {
                           onPressed: _resetKickCount,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.red,
-                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 20, vertical: 12),
                           ),
                           child: const Text('Reset'),
                         ),
@@ -138,12 +142,14 @@ class _MonitoringPageState extends State<MonitoringPage> {
                   children: [
                     const Text(
                       'Session Timer',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                      style:
+                          TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 10),
                     Text(
                       _formatTime(),
-                      style: const TextStyle(fontSize: 48, fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                          fontSize: 48, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 10),
                   ],
@@ -161,7 +167,8 @@ class _MonitoringPageState extends State<MonitoringPage> {
                   children: [
                     const Text(
                       'Symptom Tracker',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                      style:
+                          TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 10),
                     DropdownButtonFormField<String>(
@@ -197,7 +204,8 @@ class _MonitoringPageState extends State<MonitoringPage> {
                   children: [
                     Text(
                       'Vitals Log',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                      style:
+                          TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                     ),
                     SizedBox(height: 10),
                     // Placeholder for Vitals input fields
@@ -226,7 +234,7 @@ class _MonitoringPageState extends State<MonitoringPage> {
               ),
             ),
             const SizedBox(height: 20),
-            
+
             // Save Button
             ElevatedButton(
               onPressed: () {

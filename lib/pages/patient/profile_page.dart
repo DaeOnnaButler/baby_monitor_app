@@ -2,10 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../models/patient_profile.dart';
+import '../../models/pregnancy_preferences.dart';
 import '../../services/profile_storage_service.dart';
-import '../../core/utils/pregnancy_calculator.dart';
+import '../../services/pregnancy_preferences_service.dart';
+import '../../widgets/pregnancy_progress_card.dart';
 
+import '../settings/pregnancy_preferences_page.dart';
 import 'edit_profile_page.dart';
+import 'pregnancy_tracker_page.dart';
+import 'saved_recordings_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -14,8 +19,10 @@ class ProfilePage extends StatefulWidget {
   State<ProfilePage> createState() => _ProfilePageState();
 }
 
-class _ProfilePageState extends State<ProfilePage> {
+class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   final _storageService = ProfileStorageService();
+
+  final _preferencesService = PregnancyPreferencesService();
 
   bool _isLoading = true;
   bool _hasError = false;
@@ -23,12 +30,27 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void initState() {
     super.initState();
-
+    WidgetsBinding.instance.addObserver(this);
     _loadProfile();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(
+    AppLifecycleState state,
+  ) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      setState(() {});
+    }
+  }
+
   // ---------------------------------------------
-  // Load saved profile
+  // Load profile and preferences
   // ---------------------------------------------
 
   Future<void> _loadProfile({
@@ -41,6 +63,10 @@ class _ProfilePageState extends State<ProfilePage> {
 
     try {
       await _storageService.loadProfile(
+        forceReload: forceReload,
+      );
+
+      await _preferencesService.loadPreferences(
         forceReload: forceReload,
       );
     } catch (_) {
@@ -59,7 +85,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   // ---------------------------------------------
-  // Open Edit Profile page
+  // Edit profile
   // ---------------------------------------------
 
   Future<void> _editProfile() async {
@@ -85,18 +111,64 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   // ---------------------------------------------
-  // Clear prototype profile
+  // Pregnancy preferences
+  // ---------------------------------------------
+
+  Future<void> _openPregnancyPreferences() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => const PregnancyPreferencesPage(),
+      ),
+    );
+
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  // ---------------------------------------------
+  // Pregnancy tracker
+  // ---------------------------------------------
+
+  Future<void> _openPregnancyTracker() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => const PregnancyTrackerPage(),
+      ),
+    );
+
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  // ---------------------------------------------
+  // Saved audio memories
+  // ---------------------------------------------
+
+  void _openMemories() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => const SavedRecordingsPage(),
+      ),
+    );
+  }
+
+  // ---------------------------------------------
+  // Clear local profile
   // ---------------------------------------------
 
   Future<void> _clearProfile() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Clear profile information?'),
+        title: const Text(
+          'Clear profile information?',
+        ),
         content: const Text(
           'This will remove the profile information '
           'saved on this device. Your audio memories '
-          'will not be deleted.',
+          'and pregnancy preferences will not be deleted.',
         ),
         actions: [
           TextButton(
@@ -185,50 +257,85 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
         ],
       ),
-      body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(),
-            )
-          : _hasError
-              ? _buildErrorState()
-              : ValueListenableBuilder<PatientProfile>(
-                  valueListenable: _storageService.profileNotifier,
-                  builder: (context, profile, child) {
-                    return RefreshIndicator(
-                      onRefresh: () => _loadProfile(
-                        forceReload: true,
-                      ),
-                      child: ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.all(20),
-                        children: [
-                          _buildProfileHeader(profile),
-                          const SizedBox(height: 24),
-                          FilledButton.icon(
-                            onPressed: _editProfile,
-                            icon: const Icon(
-                              Icons.edit_outlined,
-                            ),
-                            label: const Text(
-                              'Edit Profile',
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                          _buildPregnancyCard(profile),
-                          const SizedBox(height: 20),
-                          _buildPersonalCard(profile),
-                          const SizedBox(height: 20),
-                          _buildContactCard(profile),
-                          const SizedBox(height: 20),
-                          _buildSettingsCard(),
-                          const SizedBox(height: 20),
-                          _buildPrivacyCard(),
-                          const SizedBox(height: 24),
-                        ],
-                      ),
-                    );
-                  },
-                ),
+      body: SafeArea(
+        child: _isLoading
+            ? const Center(
+                child: CircularProgressIndicator(),
+              )
+            : _hasError
+                ? _buildErrorState()
+                : ValueListenableBuilder<PatientProfile>(
+                    valueListenable: _storageService.profileNotifier,
+                    builder: (context, profile, child) {
+                      return ValueListenableBuilder<PregnancyPreferences>(
+                        valueListenable:
+                            _preferencesService.preferencesNotifier,
+                        builder: (context, preferences, child) {
+                          return _buildProfile(
+                            profile,
+                            preferences,
+                          );
+                        },
+                      );
+                    },
+                  ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------
+  // Profile content
+  // ---------------------------------------------
+
+  Widget _buildProfile(
+    PatientProfile profile,
+    PregnancyPreferences preferences,
+  ) {
+    final showPregnancyDetails = !preferences.pausePregnancyUpdates &&
+        preferences.displayPregnancyProgress;
+
+    return RefreshIndicator(
+      onRefresh: () => _loadProfile(
+        forceReload: true,
+      ),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        children: [
+          _buildProfileHeader(profile),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            onPressed: _editProfile,
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Edit Profile'),
+          ),
+          const SizedBox(height: 24),
+          PregnancyProgressCard(
+            profile: profile,
+            preferences: preferences,
+            onOpenTracker: _openPregnancyTracker,
+            onEditProfile: _editProfile,
+            onOpenPreferences: _openPregnancyPreferences,
+          ),
+          if (showPregnancyDetails) ...[
+            const SizedBox(height: 16),
+            _buildPregnancyDetails(profile),
+          ],
+          const SizedBox(height: 20),
+          _buildJourneyCard(profile, preferences),
+          const SizedBox(height: 20),
+          _buildPersonalCard(profile),
+          const SizedBox(height: 20),
+          _buildContactCard(profile),
+          const SizedBox(height: 20),
+          _buildHealthcareCard(profile),
+          const SizedBox(height: 20),
+          _buildSettingsCard(preferences),
+          const SizedBox(height: 20),
+          _buildPrivacyCard(),
+          const SizedBox(height: 24),
+        ],
+      ),
     );
   }
 
@@ -271,121 +378,67 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   // ---------------------------------------------
-  // Pregnancy information
+  // Pregnancy details
   // ---------------------------------------------
 
-  Widget _buildPregnancyCard(
+  Widget _buildPregnancyDetails(
     PatientProfile profile,
   ) {
-    final theme = Theme.of(context);
-    final dueDate = profile.dueDate;
-
-    final gestationalDays = dueDate == null
-        ? null
-        : PregnancyCalculator.gestationalAgeInDays(
-            dueDate,
-          );
-
-    final showPregnancyEstimate = gestationalDays != null &&
-        gestationalDays >= 0 &&
-        gestationalDays <= 294;
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'My pregnancy',
-              style: theme.textTheme.titleLarge,
-            ),
-            const Divider(height: 24),
-            _buildInfoTile(
-              icon: Icons.favorite_border,
-              label: 'Baby nickname',
-              value: _displayValue(
-                profile.babyNickname,
-              ),
-            ),
-            _buildInfoTile(
-              icon: Icons.calendar_today_outlined,
-              label: 'Estimated due date',
-              value: _formatDate(dueDate),
-            ),
-            if (dueDate != null && showPregnancyEstimate) ...[
-              const SizedBox(height: 16),
-              Text(
-                PregnancyCalculator.formattedGestationalAge(dueDate),
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Estimated trimester '
-                '${PregnancyCalculator.trimester(dueDate)}',
-                style: theme.textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 16),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: LinearProgressIndicator(
-                  value: PregnancyCalculator.pregnancyProgress(dueDate),
-                  minHeight: 10,
-                ),
-              ),
-              const SizedBox(height: 10),
-              _buildCountdown(dueDate),
-              const SizedBox(height: 12),
-              Text(
-                'Estimates are based on the entered '
-                'due date, not a medical assessment.',
-                style: theme.textTheme.bodySmall,
-              ),
-            ] else if (dueDate != null) ...[
-              const SizedBox(height: 12),
-              const Text(
-                'A current pregnancy estimate is not '
-                'available for this due date. You can '
-                'review or update it in Edit Profile.',
-              ),
-            ] else ...[
-              const SizedBox(height: 12),
-              const Text(
-                'Add an estimated due date to view '
-                'your pregnancy progress.',
-              ),
-            ],
-            const Divider(height: 28),
-            _buildInfoTile(
-              icon: Icons.local_hospital_outlined,
-              label: 'Healthcare provider',
-              value: _displayValue(
-                profile.healthcareProvider,
-              ),
-            ),
-          ],
+    return _buildInformationCard(
+      title: 'Pregnancy details',
+      children: [
+        _buildInfoTile(
+          icon: Icons.favorite_border,
+          label: 'Baby nickname',
+          value: _displayValue(
+            profile.babyNickname,
+          ),
         ),
-      ),
+        _buildInfoTile(
+          icon: Icons.calendar_today_outlined,
+          label: 'Estimated due date',
+          value: _formatDate(profile.dueDate),
+        ),
+      ],
     );
   }
 
-  Widget _buildCountdown(DateTime dueDate) {
-    final days = PregnancyCalculator.daysUntilDueDate(dueDate);
+  // ---------------------------------------------
+  // My Journey
+  // ---------------------------------------------
 
-    String message;
+  Widget _buildJourneyCard(
+    PatientProfile profile,
+    PregnancyPreferences preferences,
+  ) {
+    final showTracker = !preferences.pausePregnancyUpdates &&
+        (preferences.displayPregnancyProgress ||
+            preferences.displaySizeComparisons ||
+            preferences.displayDevelopmentInformation);
 
-    if (days > 0) {
-      message = '$days days until estimated due date';
-    } else if (days == 0) {
-      message = 'Estimated due date is today';
-    } else {
-      message = '${days.abs()} days past estimated due date';
-    }
-
-    return Text(message);
+    return _buildInformationCard(
+      title: 'My Journey',
+      children: [
+        if (showTracker)
+          _buildNavigationTile(
+            icon: Icons.favorite_border,
+            title: 'Pregnancy journey',
+            subtitle: 'Explore your pregnancy information',
+            onTap: _openPregnancyTracker,
+          ),
+        _buildNavigationTile(
+          icon: Icons.graphic_eq,
+          title: 'My Memories',
+          subtitle: 'Revisit your saved audio recordings',
+          onTap: _openMemories,
+        ),
+        _buildNavigationTile(
+          icon: Icons.health_and_safety_outlined,
+          title: 'My Insurance',
+          subtitle: 'Planned for a future update',
+        ),
+      ],
+    );
   }
 
   // ---------------------------------------------
@@ -444,45 +497,73 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   // ---------------------------------------------
-  // Basic settings
+  // Healthcare information
   // ---------------------------------------------
 
-  Widget _buildSettingsCard() {
+  Widget _buildHealthcareCard(
+    PatientProfile profile,
+  ) {
+    return _buildInformationCard(
+      title: 'My Healthcare',
+      children: [
+        _buildInfoTile(
+          icon: Icons.local_hospital_outlined,
+          label: 'Healthcare provider',
+          value: _displayValue(
+            profile.healthcareProvider,
+          ),
+        ),
+        _buildNavigationTile(
+          icon: Icons.location_on_outlined,
+          title: 'Care Finder',
+          subtitle: 'Planned for a future update',
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------
+  // Settings
+  // ---------------------------------------------
+
+  Widget _buildSettingsCard(
+    PregnancyPreferences preferences,
+  ) {
     return _buildInformationCard(
       title: 'Settings',
       children: [
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(
-            Icons.palette_outlined,
-          ),
-          title: const Text('Appearance'),
-          subtitle: const Text(
-            'Planned for a future update',
-          ),
-          enabled: false,
+        _buildNavigationTile(
+          icon: Icons.tune,
+          title: 'Pregnancy preferences',
+          subtitle: preferences.pausePregnancyUpdates
+              ? 'Pregnancy updates are paused'
+              : 'Customize your pregnancy updates',
+          onTap: _openPregnancyPreferences,
         ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(
-            Icons.notifications_outlined,
-          ),
-          title: const Text('Notifications'),
-          subtitle: const Text(
-            'Planned for a future update',
-          ),
-          enabled: false,
+        _buildNavigationTile(
+          icon: Icons.palette_outlined,
+          title: 'Appearance',
+          subtitle: 'Themes, colors and accessibility',
         ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(
-            Icons.lock_outline,
-          ),
-          title: const Text('Account and security'),
-          subtitle: const Text(
-            'Authentication is not implemented yet',
-          ),
-          enabled: false,
+        _buildNavigationTile(
+          icon: Icons.notifications_outlined,
+          title: 'Notifications',
+          subtitle: 'Planned for a future update',
+        ),
+        _buildNavigationTile(
+          icon: Icons.lock_outline,
+          title: 'Privacy and security',
+          subtitle: 'Secure accounts are not implemented yet',
+        ),
+        _buildNavigationTile(
+          icon: Icons.science_outlined,
+          title: 'Research participation',
+          subtitle: 'Consent and monitoring preferences — planned',
+        ),
+        _buildNavigationTile(
+          icon: Icons.flight_outlined,
+          title: 'Travel Mode',
+          subtitle: 'Healthcare access while traveling — planned',
         ),
         const Divider(),
         ListTile(
@@ -519,10 +600,11 @@ class _ProfilePageState extends State<ProfilePage> {
             Expanded(
               child: Text(
                 'Development prototype: profile '
-                'information is stored locally. '
-                'Secure accounts and research data '
-                'protection are not implemented yet. '
-                'Use fictional information only.',
+                'information and pregnancy preferences '
+                'are stored locally. Secure accounts '
+                'and research data protection are not '
+                'implemented yet. Use fictional '
+                'information only.',
               ),
             ),
           ],
@@ -558,7 +640,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   // ---------------------------------------------
-  // Reusable information tile
+  // Information tile
   // ---------------------------------------------
 
   Widget _buildInfoTile({
@@ -578,7 +660,30 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   // ---------------------------------------------
-  // Error state
+  // Navigation tile
+  // ---------------------------------------------
+
+  Widget _buildNavigationTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    VoidCallback? onTap,
+  }) {
+    final enabled = onTap != null;
+
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      enabled: enabled,
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: enabled ? const Icon(Icons.chevron_right) : null,
+      onTap: onTap,
+    );
+  }
+
+  // ---------------------------------------------
+  // Loading error
   // ---------------------------------------------
 
   Widget _buildErrorState() {
@@ -594,7 +699,8 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             const SizedBox(height: 16),
             const Text(
-              'Unable to load your profile.',
+              'Unable to load your profile or preferences.',
+              textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
             FilledButton(

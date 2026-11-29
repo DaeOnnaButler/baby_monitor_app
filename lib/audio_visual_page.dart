@@ -49,7 +49,8 @@ class _AudioVisualPageState extends State<AudioVisualPage> {
       }
       setState(() {
         final random = Random();
-        _waveformData = List.generate(50, (index) => random.nextDouble() * 20 + 5);
+        _waveformData =
+            List.generate(50, (index) => random.nextDouble() * 20 + 5);
       });
     });
   }
@@ -138,8 +139,11 @@ class _AudioVisualPageState extends State<AudioVisualPage> {
                 child: Column(
                   children: [
                     Text(
-                      _isRecording ? 'Recording...' : (_isPlaying ? 'Playing...' : 'Audio Waveform'),
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                      _isRecording
+                          ? 'Recording...'
+                          : (_isPlaying ? 'Playing...' : 'Audio Waveform'),
+                      style: const TextStyle(
+                          fontSize: 18, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 20),
                     SizedBox(
@@ -153,7 +157,8 @@ class _AudioVisualPageState extends State<AudioVisualPage> {
                                 borderData: FlBorderData(show: false),
                                 lineBarsData: [
                                   LineChartBarData(
-                                    spots: _waveformData.asMap().entries.map((e) {
+                                    spots:
+                                        _waveformData.asMap().entries.map((e) {
                                       return FlSpot(e.key.toDouble(), e.value);
                                     }).toList(),
                                     isCurved: true,
@@ -162,7 +167,8 @@ class _AudioVisualPageState extends State<AudioVisualPage> {
                                     dotData: const FlDotData(show: false),
                                     belowBarData: BarAreaData(
                                       show: true,
-                                      color: const Color(0xFFE91E63).withValues(alpha: 0.3),
+                                      color: const Color(0xFFE91E63)
+                                          .withValues(alpha: 0.3),
                                     ),
                                   ),
                                 ],
@@ -180,11 +186,14 @@ class _AudioVisualPageState extends State<AudioVisualPage> {
             children: [
               ElevatedButton.icon(
                 onPressed: _isRecording ? _stopRecording : _startRecording,
-                icon: Icon(_isRecording ? Icons.stop : Icons.fiber_manual_record),
+                icon:
+                    Icon(_isRecording ? Icons.stop : Icons.fiber_manual_record),
                 label: Text(_isRecording ? 'Stop Recording' : 'Record Audio'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _isRecording ? Colors.red : const Color(0xFFE91E63),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  backgroundColor:
+                      _isRecording ? Colors.red : const Color(0xFFE91E63),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 ),
               ),
               ElevatedButton.icon(
@@ -193,7 +202,8 @@ class _AudioVisualPageState extends State<AudioVisualPage> {
                 label: const Text('Upload Audio'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFE91E63),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 ),
               ),
             ],
@@ -208,7 +218,8 @@ class _AudioVisualPageState extends State<AudioVisualPage> {
                 label: const Text('Play'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFE91E63),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 ),
               ),
               ElevatedButton.icon(
@@ -217,7 +228,8 @@ class _AudioVisualPageState extends State<AudioVisualPage> {
                 label: const Text('Stop'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFE91E63),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 ),
               ),
             ],

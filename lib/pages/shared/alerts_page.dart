@@ -15,21 +15,24 @@ class AlertsPage extends StatelessWidget {
     {
       'type': 'New Message',
       'title': 'New Message from Dr. Smith',
-      'message': 'You have a new message from your healthcare provider. Tap to view.',
+      'message':
+          'You have a new message from your healthcare provider. Tap to view.',
       'icon': Icons.message,
       'color': Colors.blue,
     },
     {
       'type': 'Appointment Reminder',
       'title': 'Upcoming Appointment Reminder',
-      'message': 'You have an appointment with your provider on Nov 15th at 10:00 AM.',
+      'message':
+          'You have an appointment with your provider on Nov 15th at 10:00 AM.',
       'icon': Icons.calendar_today,
       'color': Colors.green,
     },
     {
       'type': 'System Update',
       'title': 'App Update Available',
-      'message': 'A new version of the app is available with bug fixes and new features.',
+      'message':
+          'A new version of the app is available with bug fixes and new features.',
       'icon': Icons.system_update_alt,
       'color': Colors.grey,
     },

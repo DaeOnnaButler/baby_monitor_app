@@ -48,6 +48,32 @@ Provide estimated pregnancy progress and educational information based on the us
 
 **Considerations:** Educational information must be reviewed for accuracy. Size comparisons are illustrative and do not represent individual fetal measurements.
 
+### Patient Comfort and Pregnancy Preferences
+
+- [ ] Include reassuring developmental variability statements.
+- [ ] Clearly distinguish illustrations from fetal measurements.
+- [ ] Allow users to disable weekly size comparisons.
+- [ ] Allow users to hide developmental information.
+- [ ] Allow users to hide pregnancy progress and countdowns.
+- [ ] Allow users to disable weekly collectible illustrations.
+- [ ] Persist individual pregnancy preferences.
+- [ ] Synchronize preferences across application pages.
+- [ ] Support pausing or discontinuing pregnancy updates.
+- [ ] Provide sensitive pregnancy completion and loss controls.
+- [ ] Review educational language for medical accuracy
+      and emotional sensitivity.
+
+### Future Enhancements — My Growing Collection
+
+- Unique weekly illustrations from weeks 0–42.
+- Approximate length-based size comparisons.
+- Weekly collectible pregnancy milestone cards.
+- Optional weekly illustration reveals.
+- Personalized pregnancy milestone sharing.
+- Integration with My Memories and personal journal entries.
+- Digital pregnancy scrapbook.
+- Optional illustration collections.
+
 ## SS-003 — My Memories
 
 **Priority:** P1  
@@ -370,6 +396,143 @@ Provide secure communication between users and appropriately authorized recipien
 
 Messaging must not imply continuous clinical monitoring or emergency response.
 
+## SS-019 — Multiple Pregnancy Support and Multi-Fetal Audio Processing
+
+**Priority:** P1 — Core application and research functionality  
+**Status:** Planned
+
+### Purpose
+
+Ensure SoundScope supports singleton pregnancies, twins, triplets, and higher-order multiple pregnancies through an extensible patient, pregnancy, and fetal data architecture.
+
+Investigate the feasibility of distinguishing potential fetal-origin acoustic signals from multiple babies within the same pregnancy.
+
+### Patient Experience
+
+- [ ] Optional number of expected babies.
+- [ ] Support for unknown or unconfirmed pregnancy plurality.
+- [ ] Individual baby profiles.
+- [ ] Optional individual baby nicknames.
+- [ ] Shared pregnancy timeline.
+- [ ] Individual baby observations.
+- [ ] Pregnancy-level and baby-specific audio memories.
+- [ ] Multiple pregnancy support within My Growing Collection.
+- [ ] Previous pregnancy history.
+- [ ] Sensitive management of changes in pregnancy status, including the loss of one baby in a multiple pregnancy.
+
+### Data Architecture
+
+- [ ] Separate maternal and pregnancy profiles.
+- [ ] Support multiple baby profiles per pregnancy.
+- [ ] Persistent unique identifiers for each baby.
+- [ ] Associate recordings with one, multiple, or unidentified fetal sources.
+- [ ] Distinguish personal recording labels from validated source attribution.
+- [ ] Preserve pregnancy history and associated memories.
+- [ ] Migrate existing singleton profile information without data loss.
+
+### Audio Acquisition and Signal Processing
+
+- [ ] Assess single-sensor recording limitations.
+- [ ] Investigate synchronized multichannel audio acquisition.
+- [ ] Investigate multiple abdominal sensor configurations.
+- [ ] Investigate environmental reference microphones.
+- [ ] Investigate maternal physiological reference signals.
+- [ ] Experimental multi-fetal acoustic source separation.
+- [ ] Investigate overlapping fetal cardiac and movement-related signals.
+- [ ] Evaluate sensor placement and fetal position effects.
+- [ ] Identify ambiguous and unidentified acoustic signals.
+- [ ] Assess source attribution uncertainty.
+- [ ] Validate signal separation against appropriate independent reference measurements.
+
+### Research Considerations
+
+- Differences between singleton and multiple pregnancies.
+- Chorionicity and amnionicity, when relevant and clinically documented.
+- Fetal positioning and movement.
+- Maternal physiological interference.
+- Sensor placement and recording quality.
+- Appropriate reference measurements and validation datasets.
+- Separate evaluation of algorithm performance in singleton and multiple pregnancies.
+
+### Safety Requirements
+
+SoundScope must not assume that separated acoustic signals originate from different babies without appropriate validation.
+
+The application must not interpret the presence or absence of recorded sounds as evidence of individual fetal well-being. Uncertain or overlapping signals must remain unidentified rather than being assigned to a specific baby without sufficient evidence.
+
+Pregnancy preferences and sensitive pregnancy status controls must accommodate multiple pregnancies without automatically removing information or memories associated with other babies.
+
+**Dependencies:** SS-001, SS-002, SS-003, SS-005, SS-018.
+---
+## SS-020 — Pregnancy History and Longitudinal Pregnancy Support
+
+**Priority:** P1 — Foundational data architecture / P2 — Full feature implementation  
+**Status:** Planned
+
+### Purpose
+
+Allow users to maintain a single SoundScope account across multiple pregnancies while preserving personal memories, wellness information, and pregnancy history.
+
+Users should be able to begin a new pregnancy journey without deleting or overwriting information associated with previous pregnancies.
+
+### Data Architecture
+
+- [ ] Support multiple pregnancy profiles per maternal account.
+- [ ] Assign persistent unique pregnancy identifiers.
+- [ ] Associate individual baby profiles with their respective pregnancies.
+- [ ] Associate audio recordings with pregnancy identifiers.
+- [ ] Associate wellness logs and journal entries with pregnancy identifiers where applicable.
+- [ ] Maintain pregnancy-specific preferences and status.
+- [ ] Preserve historical information during data migrations.
+- [ ] Support active and archived pregnancy profiles.
+
+### Patient Experience
+
+- [ ] My Pregnancy History page.
+- [ ] Add a new pregnancy.
+- [ ] View current pregnancy.
+- [ ] View previous pregnancies.
+- [ ] Customize pregnancy names.
+- [ ] Archive pregnancy information.
+- [ ] Preserve previous audio memories.
+- [ ] Preserve previous journal entries and wellness logs.
+- [ ] Preserve milestone collections.
+- [ ] Filter My Memories by pregnancy and baby.
+- [ ] Export individual pregnancy memories.
+- [ ] Optional digital pregnancy scrapbook.
+- [ ] Selectively delete pregnancy information.
+
+### Emotional Well-Being and Accessibility
+
+- [ ] Support sensitive pregnancy completion and loss controls.
+- [ ] Allow archiving without requiring a reason.
+- [ ] Avoid automatic celebratory messages following pregnancy transitions.
+- [ ] Stop pregnancy-related reminders when a pregnancy is archived.
+- [ ] Allow users to hide archived pregnancies from their main dashboard.
+- [ ] Require confirmation before permanently deleting information.
+- [ ] Preserve memories unless the user explicitly chooses to delete them.
+
+### Research Considerations
+
+- Longitudinal maternal health research.
+- Within-participant comparisons across pregnancies.
+- Pregnancy-specific research consent.
+- Separate maternal, pregnancy, and fetal identifiers.
+- Historical environmental exposure and wellness analysis.
+- Secure historical data retention.
+- Participant-controlled research participation.
+
+Personal pregnancy information must remain separate from research data unless appropriate consent and authorization have been obtained.
+
+### Dependencies
+
+SS-001 — Shared Patient Profile  
+SS-002 — Pregnancy Growth Tracker  
+SS-003 — My Memories  
+SS-004 — Daily Wellness Log  
+SS-005 — Authentication and Secure Storage  
+SS-018 — Advanced Audio Acquisition and Fetal Signal Processing  
+SS-019 — Multiple Pregnancy Support
 ---
 
 ## Technical Debt and Known Limitations

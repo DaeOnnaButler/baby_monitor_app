@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 class SaveRecordingResult {
@@ -19,17 +18,13 @@ class SaveRecordingDialog extends StatefulWidget {
   const SaveRecordingDialog({super.key});
 
   @override
-  State<SaveRecordingDialog> createState() =>
-      _SaveRecordingDialogState();
+  State<SaveRecordingDialog> createState() => _SaveRecordingDialogState();
 }
 
-class _SaveRecordingDialogState
-    extends State<SaveRecordingDialog> {
-  final TextEditingController _nameController =
-      TextEditingController();
+class _SaveRecordingDialogState extends State<SaveRecordingDialog> {
+  final TextEditingController _nameController = TextEditingController();
 
-  final TextEditingController _notesController =
-      TextEditingController();
+  final TextEditingController _notesController = TextEditingController();
 
   bool _isFavorite = false;
 
@@ -43,9 +38,7 @@ class _SaveRecordingDialogState
   void _save({bool useTimestamp = false}) {
     Navigator.of(context).pop(
       SaveRecordingResult(
-        name: useTimestamp
-            ? ''
-            : _nameController.text.trim(),
+        name: useTimestamp ? '' : _nameController.text.trim(),
         notes: _notesController.text.trim(),
         isFavorite: _isFavorite,
       ),
@@ -63,19 +56,15 @@ class _SaveRecordingDialogState
         ),
         actions: [
           TextButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor:
-                  Theme.of(dialogContext).colorScheme.error,
-              foregroundColor:
-                  Theme.of(dialogContext).colorScheme.onError,
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
             ),
-            onPressed: () =>
-                Navigator.pop(dialogContext, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Discard recording'),
           ),
         ],
@@ -121,8 +110,7 @@ class _SaveRecordingDialogState
               const SizedBox(height: 20),
               TextField(
                 controller: _nameController,
-                textCapitalization:
-                    TextCapitalization.sentences,
+                textCapitalization: TextCapitalization.sentences,
                 maxLength: 80,
                 decoration: const InputDecoration(
                   labelText: 'Recording name (optional)',
@@ -134,8 +122,7 @@ class _SaveRecordingDialogState
                 controller: _notesController,
                 maxLines: 3,
                 maxLength: 500,
-                textCapitalization:
-                    TextCapitalization.sentences,
+                textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
                   labelText: 'Personal note (optional)',
                   hintText: 'What made this moment special?',
@@ -150,9 +137,7 @@ class _SaveRecordingDialogState
                   'Mark as a special memory',
                 ),
                 secondary: Icon(
-                  _isFavorite
-                      ? Icons.favorite
-                      : Icons.favorite_border,
+                  _isFavorite ? Icons.favorite : Icons.favorite_border,
                   color: colors.primary,
                 ),
                 onChanged: (value) {
@@ -179,8 +164,7 @@ class _SaveRecordingDialogState
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(
-                  onPressed: () =>
-                      _save(useTimestamp: true),
+                  onPressed: () => _save(useTimestamp: true),
                   child: const Text(
                     'Save with date & time',
                   ),

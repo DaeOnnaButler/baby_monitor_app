@@ -1,0 +1,7 @@
+{
+    "xml.downloadExternalResources.enabled": true,
+    "dart.flutterSdkPath": "/Users/taccstaff/FlutterSDK/flutter",
+    "terminal.integrated.env.osx": {
+        "PATH": "/Users/taccstaff/FlutterSDK/flutter/bin:${env:PATH}"
+    }
+}

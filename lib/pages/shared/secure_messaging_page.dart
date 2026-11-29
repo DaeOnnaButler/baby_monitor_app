@@ -29,7 +29,8 @@ class _SecureMessagingPageState extends State<SecureMessagingPage> {
       'time': '10:05 AM',
     },
     {
-      'text': 'I\'ve reviewed them and everything looks normal. Let me know if you want to discuss further.',
+      'text':
+          'I\'ve reviewed them and everything looks normal. Let me know if you want to discuss further.',
       'sender': 'provider',
       'time': '10:07 AM',
     },
@@ -63,7 +64,8 @@ class _SecureMessagingPageState extends State<SecureMessagingPage> {
                 final message = _messages[index];
                 final bool isPatient = message['sender'] == 'patient';
                 return Align(
-                  alignment: isPatient ? Alignment.centerRight : Alignment.centerLeft,
+                  alignment:
+                      isPatient ? Alignment.centerRight : Alignment.centerLeft,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16.0,
@@ -74,7 +76,8 @@ class _SecureMessagingPageState extends State<SecureMessagingPage> {
                       vertical: 4.0,
                     ),
                     decoration: BoxDecoration(
-                      color: isPatient ? Colors.deepPurple[100] : Colors.grey[300],
+                      color:
+                          isPatient ? Colors.deepPurple[100] : Colors.grey[300],
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
@@ -117,7 +120,8 @@ class _SecureMessagingPageState extends State<SecureMessagingPage> {
                       ),
                       filled: true,
                       fillColor: Colors.grey[200],
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 16),
                     ),
                   ),
                 ),
