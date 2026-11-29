@@ -1,11 +1,17 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:record/record.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'dart:async';
-import 'dart:math';
+import 'package:path_provider/path_provider.dart';
+
+import '../../services/recording_storage_service.dart';
+import '../../widgets/save_recording_dialog.dart';
+import 'saved_recordings_page.dart';
 
 class AudioMonitorPage extends StatefulWidget {
   const AudioMonitorPage({super.key});
@@ -15,227 +21,1196 @@ class AudioMonitorPage extends StatefulWidget {
 }
 
 class _AudioMonitorPageState extends State<AudioMonitorPage> {
+  // --------------------------------------------------
+  // Audio and storage services
+  // --------------------------------------------------
+
   final AudioRecorder _recorder = AudioRecorder();
   final AudioPlayer _player = AudioPlayer();
+
+  final RecordingStorageService _storageService = RecordingStorageService();
+
+  final Stopwatch _recordingStopwatch = Stopwatch();
+
+  // --------------------------------------------------
+  // Recording and playback state
+  // --------------------------------------------------
+
   bool _isRecording = false;
   bool _isPlaying = false;
+  bool _isStartingRecording = false;
+  bool _isStoppingRecording = false;
+  bool _isLoadingAudio = false;
+  bool _isPickingAudio = false;
+  bool _hasUnsavedRecording = false;
+
   String? _filePath;
+  String? _recordingName;
+
+  DateTime? _recordingStartedAt;
+  Duration _recordingDuration = Duration.zero;
+
+  SaveRecordingResult? _pendingSaveResult;
+
+  // --------------------------------------------------
+  // Visualization
+  // --------------------------------------------------
+
   List<double> _waveformData = [];
+
   Timer? _timer;
-  StreamSubscription? _playerSubscription;
+
+  StreamSubscription<PlayerState>? _playerSubscription;
+
+  bool get _isBusy =>
+      _isStartingRecording ||
+      _isStoppingRecording ||
+      _isLoadingAudio ||
+      _isPickingAudio;
+
+  // --------------------------------------------------
+  // Initialization
+  // --------------------------------------------------
 
   @override
   void initState() {
     super.initState();
-    _requestPermissions();
+
     _generateSampleWaveform();
+
+    _playerSubscription = _player.playerStateStream.listen((state) {
+      if (!mounted) return;
+
+      if (state.processingState == ProcessingState.completed) {
+        _timer?.cancel();
+
+        setState(() {
+          _isPlaying = false;
+          _generateSampleWaveform();
+        });
+      }
+    });
   }
 
-  Future<void> _requestPermissions() async {
-    await Permission.microphone.request();
-    await Permission.storage.request();
+  // --------------------------------------------------
+  // User feedback
+  // --------------------------------------------------
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+      ),
+    );
   }
+
+  // --------------------------------------------------
+  // Duration formatting
+  // --------------------------------------------------
+
+  String _formatDuration(Duration duration) {
+    final hours = duration.inHours;
+
+    final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
+
+    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+
+    if (hours > 0) {
+      return '$hours:$minutes:$seconds';
+    }
+
+    return '$minutes:$seconds';
+  }
+
+  // --------------------------------------------------
+  // Simulated visualization
+  // --------------------------------------------------
 
   void _generateSampleWaveform() {
     final random = Random();
-    _waveformData = List.generate(50, (index) => random.nextDouble() * 20 + 5);
+
+    _waveformData = List.generate(
+      50,
+      (index) => random.nextDouble() * 20 + 5,
+    );
   }
 
   void _startSimulatedVisualization() {
-    _timer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
-      if (!_isRecording && !_isPlaying) {
-        timer.cancel();
-        return;
-      }
-      setState(() {
-        final random = Random();
-        _waveformData = List.generate(50, (index) => random.nextDouble() * 20 + 5);
-      });
-    });
+    _timer?.cancel();
+
+    _timer = Timer.periodic(
+      const Duration(milliseconds: 100),
+      (timer) {
+        if (!mounted || (!_isRecording && !_isPlaying)) {
+          timer.cancel();
+          return;
+        }
+
+        setState(() {
+          _generateSampleWaveform();
+        });
+      },
+    );
   }
 
+  // --------------------------------------------------
+  // Start recording
+  // --------------------------------------------------
+
   Future<void> _startRecording() async {
-    if (await _recorder.hasPermission()) {
-      final path = 'audio_${DateTime.now().millisecondsSinceEpoch}.m4a';
-      await _recorder.start(const RecordConfig(), path: path);
+    if (_isRecording || _isPlaying || _isBusy || _hasUnsavedRecording) {
+      return;
+    }
+
+    setState(() {
+      _isStartingRecording = true;
+    });
+
+    try {
+      final hasPermission = await _recorder.hasPermission();
+
+      if (!mounted) return;
+
+      if (!hasPermission) {
+        _showMessage(
+          'Microphone access is required to record audio. '
+          'Please check your device settings.',
+        );
+
+        return;
+      }
+
+      final directory = await getTemporaryDirectory();
+
+      final path = '${directory.path}/audio_'
+          '${DateTime.now().microsecondsSinceEpoch}.m4a';
+
+      if (!mounted) return;
+
+      await _recorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          sampleRate: 44100,
+          numChannels: 1,
+        ),
+        path: path,
+      );
+
+      if (!mounted) return;
+
+      _recordingStartedAt = DateTime.now();
+
+      _recordingStopwatch
+        ..reset()
+        ..start();
+
       setState(() {
         _isRecording = true;
         _filePath = path;
+        _recordingName = null;
+        _recordingDuration = Duration.zero;
+        _pendingSaveResult = null;
       });
+
       _startSimulatedVisualization();
+    } catch (e) {
+      debugPrint(
+        'Audio recording failed: ${e.runtimeType}',
+      );
+
+      _showMessage(
+        'Unable to start recording. Please try again.',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isStartingRecording = false;
+        });
+      }
     }
   }
+
+  // --------------------------------------------------
+  // Stop recording
+  // --------------------------------------------------
 
   Future<void> _stopRecording() async {
-    final path = await _recorder.stop();
+    if (!_isRecording || _isStoppingRecording) {
+      return;
+    }
+
     setState(() {
-      _isRecording = false;
-      _filePath = path;
+      _isStoppingRecording = true;
     });
-    _timer?.cancel();
-    _generateSampleWaveform();
+
+    try {
+      final path = await _recorder.stop();
+
+      _recordingStopwatch.stop();
+
+      _recordingDuration = _recordingStopwatch.elapsed;
+
+      _timer?.cancel();
+
+      if (!mounted) return;
+
+      setState(() {
+        _isRecording = false;
+        _filePath = path;
+        _hasUnsavedRecording = path != null;
+        _generateSampleWaveform();
+      });
+
+      if (path == null) {
+        _showMessage(
+          'No recording file was returned.',
+        );
+
+        return;
+      }
+
+      await _showSaveRecordingDialog();
+    } catch (e) {
+      debugPrint(
+        'Stopping recording failed: ${e.runtimeType}',
+      );
+
+      _showMessage(
+        'Unable to finish the recording. Please try again.',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isStoppingRecording = false;
+        });
+      }
+    }
   }
 
-Future<void> _pickAudioFile() async {
-  try {
-    FilePickerResult? result = await FilePicker.platform.pickFiles(
-      type: FileType.audio,
-    );
-    if (result != null && result.files.single.path != null) {
-      setState(() {
-        _filePath = result.files.single.path;
-      });
+  // --------------------------------------------------
+  // Recording naming dialog
+  // --------------------------------------------------
+
+  Future<void> _showSaveRecordingDialog() async {
+    if (_filePath == null || !_hasUnsavedRecording || !mounted) {
+      return;
     }
-  } catch (e) {
-    print('Error picking file: $e');
+
+    final result = await showDialog<SaveRecordingResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const SaveRecordingDialog(),
+    );
+
+    if (!mounted || result == null) return;
+
+    if (result.discard) {
+      await _discardRecording();
+      return;
+    }
+
+    _pendingSaveResult = result;
+
+    await _saveRecording(result);
   }
-}
+
+  // --------------------------------------------------
+  // Save recording permanently
+  // --------------------------------------------------
+
+  Future<void> _saveRecording(
+    SaveRecordingResult result,
+  ) async {
+    final path = _filePath;
+
+    if (path == null || !_hasUnsavedRecording) {
+      return;
+    }
+
+    try {
+      final recording = await _storageService.saveRecording(
+        sourcePath: path,
+        createdAt: _recordingStartedAt ?? DateTime.now(),
+        duration: _recordingDuration,
+        name: result.name,
+        notes: result.notes,
+        isFavorite: result.isFavorite,
+      );
+
+      final savedPath = await _storageService.getRecordingPath(
+        recording,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _filePath = savedPath;
+        _recordingName = recording.name;
+        _hasUnsavedRecording = false;
+        _pendingSaveResult = null;
+      });
+
+      // Remove the temporary copy after saving.
+
+      try {
+        final temporaryFile = File(path);
+
+        if (path != savedPath && await temporaryFile.exists()) {
+          await temporaryFile.delete();
+        }
+      } catch (e) {
+        debugPrint(
+          'Temporary file cleanup failed: '
+          '${e.runtimeType}',
+        );
+      }
+
+      _showMessage(
+        'Recording saved: ${recording.name}',
+      );
+    } catch (e) {
+      debugPrint(
+        'Saving recording failed: ${e.runtimeType}',
+      );
+
+      _showMessage(
+        'Unable to save your recording. '
+        'Please try again.',
+      );
+    }
+  }
+
+  // --------------------------------------------------
+  // Retry saving an unsaved recording
+  // --------------------------------------------------
+
+  Future<void> _retrySaveRecording() async {
+    if (_isBusy || !_hasUnsavedRecording) {
+      return;
+    }
+
+    setState(() {
+      _isStoppingRecording = true;
+    });
+
+    try {
+      final result = _pendingSaveResult;
+
+      if (result != null) {
+        await _saveRecording(result);
+      } else {
+        await _showSaveRecordingDialog();
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isStoppingRecording = false;
+        });
+      }
+    }
+  }
+
+  // --------------------------------------------------
+  // Discard an unsaved recording
+  // --------------------------------------------------
+
+  Future<void> _discardRecording() async {
+    if (!_hasUnsavedRecording) return;
+
+    final path = _filePath;
+
+    try {
+      await _player.stop();
+
+      if (path != null) {
+        final temporaryFile = File(path);
+
+        if (await temporaryFile.exists()) {
+          await temporaryFile.delete();
+        }
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _filePath = null;
+        _recordingName = null;
+        _recordingStartedAt = null;
+        _recordingDuration = Duration.zero;
+        _hasUnsavedRecording = false;
+        _pendingSaveResult = null;
+        _isPlaying = false;
+
+        _recordingStopwatch.reset();
+
+        _generateSampleWaveform();
+      });
+
+      _showMessage('Recording discarded.');
+    } catch (e) {
+      debugPrint(
+        'Discarding recording failed: ${e.runtimeType}',
+      );
+
+      _showMessage(
+        'Unable to discard the recording. '
+        'Please try again.',
+      );
+    }
+  }
+
+  // --------------------------------------------------
+  // Confirm discarding an unsaved recording
+  // --------------------------------------------------
+
+  Future<void> _confirmDiscardRecording() async {
+    if (_isBusy || _isPlaying || !_hasUnsavedRecording) {
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final colors = Theme.of(dialogContext).colorScheme;
+
+        return AlertDialog(
+          title: const Text(
+            'Discard this recording?',
+          ),
+          content: const Text(
+            'This recording will not be saved. '
+            'This action cannot be undone.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+              ),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Discard recording'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _isStoppingRecording = true;
+    });
+
+    try {
+      await _discardRecording();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isStoppingRecording = false;
+        });
+      }
+    }
+  }
+
+  // --------------------------------------------------
+  // Import an existing audio file
+  // --------------------------------------------------
+
+  Future<void> _pickAudioFile() async {
+    if (_isBusy || _isRecording || _isPlaying || _hasUnsavedRecording) {
+      return;
+    }
+
+    setState(() {
+      _isPickingAudio = true;
+    });
+
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.audio,
+        allowMultiple: false,
+      );
+
+      if (!mounted) return;
+
+      if (result == null) return;
+
+      final path = result.files.single.path;
+
+      if (path == null) {
+        _showMessage(
+          'Unable to access the selected audio file.',
+        );
+
+        return;
+      }
+
+      setState(() {
+        _filePath = path;
+        _recordingName = result.files.single.name;
+        _recordingDuration = Duration.zero;
+        _hasUnsavedRecording = false;
+      });
+    } catch (e) {
+      debugPrint(
+        'Error picking audio file: ${e.runtimeType}',
+      );
+
+      _showMessage(
+        'Unable to open the selected audio file.',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isPickingAudio = false;
+        });
+      }
+    }
+  }
+
+  // --------------------------------------------------
+  // Play audio
+  // --------------------------------------------------
 
   Future<void> _playAudio() async {
-    if (_filePath != null) {
-      await _player.setFilePath(_filePath!);
-      _player.play();
-      setState(() => _isPlaying = true);
-      _startSimulatedVisualization();
-      _playerSubscription = _player.playerStateStream.listen((state) {
-        if (state.processingState == ProcessingState.completed) {
-          setState(() => _isPlaying = false);
-          _timer?.cancel();
-          _generateSampleWaveform();
+    if (_filePath == null || _isRecording || _isPlaying || _isBusy) {
+      return;
+    }
+
+    final path = _filePath!;
+
+    setState(() {
+      _isLoadingAudio = true;
+    });
+
+    try {
+      final audioFile = File(path);
+
+      if (!await audioFile.exists() || await audioFile.length() == 0) {
+        _showMessage(
+          'This audio file is missing or empty.',
+        );
+
+        return;
+      }
+
+      await _player.stop();
+
+      final duration = await _player.setFilePath(path);
+
+      if (!mounted) return;
+
+      await _player.seek(Duration.zero);
+
+      if (!mounted) return;
+
+      setState(() {
+        _isPlaying = true;
+        _isLoadingAudio = false;
+
+        if (duration != null) {
+          _recordingDuration = duration;
         }
       });
+
+      _startSimulatedVisualization();
+
+      await _player.play();
+    } catch (e) {
+      debugPrint(
+        'Audio playback failed: ${e.runtimeType}',
+      );
+
+      _timer?.cancel();
+
+      if (mounted) {
+        setState(() {
+          _isPlaying = false;
+          _generateSampleWaveform();
+        });
+      }
+
+      _showMessage(
+        'Unable to play this audio file. '
+        'Please try another recording.',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingAudio = false;
+        });
+      }
     }
   }
 
+  // --------------------------------------------------
+  // Stop audio playback
+  // --------------------------------------------------
+
   Future<void> _stopAudio() async {
-    await _player.stop();
-    setState(() => _isPlaying = false);
-    _timer?.cancel();
-    _generateSampleWaveform();
+    try {
+      await _player.stop();
+
+      _timer?.cancel();
+
+      if (!mounted) return;
+
+      setState(() {
+        _isPlaying = false;
+        _generateSampleWaveform();
+      });
+    } catch (e) {
+      debugPrint(
+        'Stopping playback failed: ${e.runtimeType}',
+      );
+
+      _showMessage(
+        'Unable to stop audio playback.',
+      );
+    }
   }
+
+  // --------------------------------------------------
+  // Open My Memories library
+  // --------------------------------------------------
+
+  Future<void> _openSavedRecordings() async {
+    if (_isBusy || _isRecording || _hasUnsavedRecording) {
+      return;
+    }
+
+    setState(() {
+      _isLoadingAudio = true;
+    });
+
+    try {
+      await _player.stop();
+
+      _timer?.cancel();
+
+      if (!mounted) return;
+
+      setState(() {
+        _isPlaying = false;
+        _isLoadingAudio = false;
+        _generateSampleWaveform();
+      });
+
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const SavedRecordingsPage(),
+        ),
+      );
+
+      if (!mounted) return;
+
+      // Clear the previous selection because a
+      // recording may have been renamed or deleted
+      // while the library was open.
+
+      setState(() {
+        _filePath = null;
+        _recordingName = null;
+        _recordingDuration = Duration.zero;
+      });
+    } catch (e) {
+      debugPrint(
+        'Opening My Memories failed: ${e.runtimeType}',
+      );
+
+      _showMessage(
+        'Unable to open My Memories.',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingAudio = false;
+        });
+      }
+    }
+  }
+
+  // --------------------------------------------------
+  // Clean up resources
+  // --------------------------------------------------
 
   @override
   void dispose() {
+    _timer?.cancel();
+
+    _recordingStopwatch.stop();
+
+    _playerSubscription?.cancel();
+
     _recorder.dispose();
     _player.dispose();
-    _timer?.cancel();
-    _playerSubscription?.cancel();
+
     super.dispose();
   }
 
+  // --------------------------------------------------
+  // Main user interface
+  // --------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Fetal Audio & Visual Monitor'),
-        backgroundColor: const Color(0xFFE91E63),
-      ),
-      body: Column(
-        children: [
-          const SizedBox(height: 20),
-          Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Card(
-              elevation: 4,
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Column(
-                  children: [
-                    Text(
-                      _isRecording ? 'Recording...' : (_isPlaying ? 'Playing...' : 'Audio Waveform'),
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return PopScope(
+      canPop: !_isRecording && !_isBusy && !_hasUnsavedRecording,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) {
+          _showMessage(
+            'Please finish or discard your recording '
+            'before leaving this page.',
+          );
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Audio Memories'),
+          actions: [
+            IconButton(
+              tooltip: 'My Memories',
+              onPressed: _isBusy || _isRecording || _hasUnsavedRecording
+                  ? null
+                  : _openSavedRecordings,
+              icon: const Icon(
+                Icons.folder_open_outlined,
+              ),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Text(
+                'Capture a little moment',
+                style: theme.textTheme.headlineMedium,
+              ),
+
+              const SizedBox(height: 8),
+
+              Text(
+                'Record and save special audio memories '
+                'throughout your pregnancy journey.',
+                style: theme.textTheme.bodyLarge,
+              ),
+
+              const SizedBox(height: 24),
+
+              // Audio visualization
+
+              _buildVisualizationCard(context),
+
+              const SizedBox(height: 20),
+
+              // Recording controls
+
+              SizedBox(
+                height: 56,
+                child: FilledButton.icon(
+                  onPressed: _isBusy || _isPlaying || _hasUnsavedRecording
+                      ? null
+                      : (_isRecording ? _stopRecording : _startRecording),
+                  style: FilledButton.styleFrom(
+                    backgroundColor:
+                        _isRecording ? colors.error : colors.primary,
+                    foregroundColor:
+                        _isRecording ? colors.onError : colors.onPrimary,
+                  ),
+                  icon: Icon(
+                    _isRecording ? Icons.stop_rounded : Icons.mic_rounded,
+                  ),
+                  label: Text(
+                    _isStartingRecording
+                        ? 'Starting recording...'
+                        : _isStoppingRecording
+                            ? 'Finishing recording...'
+                            : _isRecording
+                                ? 'Stop recording'
+                                : 'Record audio',
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              // Import audio
+
+              SizedBox(
+                height: 50,
+                child: OutlinedButton.icon(
+                  onPressed: _isBusy ||
+                          _isRecording ||
+                          _isPlaying ||
+                          _hasUnsavedRecording
+                      ? null
+                      : _pickAudioFile,
+                  icon: const Icon(
+                    Icons.upload_file_outlined,
+                  ),
+                  label: const Text('Import audio'),
+                ),
+              ),
+
+              const SizedBox(height: 24),
+
+              // Current recording
+
+              if (_filePath != null && !_isRecording)
+                _buildCurrentRecordingCard(context),
+
+              // Unsaved recording recovery
+
+              if (_hasUnsavedRecording && !_isRecording) ...[
+                const SizedBox(height: 12),
+                Card(
+                  color: colors.secondaryContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Unsaved recording',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Save or discard this recording '
+                          'before starting a new one.',
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: _isBusy || _isPlaying
+                                ? null
+                                : _retrySaveRecording,
+                            icon: const Icon(
+                              Icons.save_outlined,
+                            ),
+                            label: const Text(
+                              'Save recording',
+                            ),
+                          ),
+                        ),
+                        Center(
+                          child: TextButton.icon(
+                            onPressed: _isBusy || _isPlaying
+                                ? null
+                                : _confirmDiscardRecording,
+                            style: TextButton.styleFrom(
+                              foregroundColor: colors.error,
+                            ),
+                            icon: const Icon(
+                              Icons.delete_outline,
+                            ),
+                            label: const Text(
+                              'Discard recording',
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 20),
-                    SizedBox(
-                      height: 150,
-                      child: _waveformData.isEmpty
-                          ? const Center(child: Text('No audio data'))
-                          : LineChart(
-                              LineChartData(
-                                gridData: const FlGridData(show: false),
-                                titlesData: const FlTitlesData(show: false),
-                                borderData: FlBorderData(show: false),
-                                lineBarsData: [
-                                  LineChartBarData(
-                                    spots: _waveformData.asMap().entries.map((e) {
-                                      return FlSpot(e.key.toDouble(), e.value);
-                                    }).toList(),
-                                    isCurved: true,
-                                    color: const Color(0xFFE91E63),
-                                    barWidth: 2,
-                                    dotData: const FlDotData(show: false),
-                                    belowBarData: BarAreaData(
-                                      show: true,
-                                      color: const Color(0xFFE91E63).withValues(alpha: 0.3),
-                                    ),
-                                  ),
-                                ],
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: 24),
+
+              // My Memories library
+
+              Card(
+                color: colors.primaryContainer,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.all(16),
+                  leading: Icon(
+                    Icons.folder_special_outlined,
+                    color: colors.onPrimaryContainer,
+                    size: 30,
+                  ),
+                  title: Text(
+                    'My Memories',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: colors.onPrimaryContainer,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'View and manage your saved recordings.',
+                    style: TextStyle(
+                      color: colors.onPrimaryContainer,
+                    ),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right,
+                    color: colors.onPrimaryContainer,
+                  ),
+                  onTap: _isBusy || _isRecording || _hasUnsavedRecording
+                      ? null
+                      : _openSavedRecordings,
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // Privacy information
+
+              Card(
+                color: colors.primaryContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.lock_outline,
+                        color: colors.onPrimaryContainer,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Your personal memories',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: colors.onPrimaryContainer,
                               ),
                             ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Recordings you save are '
+                              'stored locally by SoundScope. '
+                              'This feature does not '
+                              'automatically submit them '
+                              'to a research study.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onPrimaryContainer,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // Medical disclaimer
+
+              Text(
+                'Audio recordings are intended for '
+                'personal memories and are not a '
+                'substitute for medical monitoring.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // --------------------------------------------------
+  // Visualization card
+  // --------------------------------------------------
+
+  Widget _buildVisualizationCard(
+    BuildContext context,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    final waveformColor = _isRecording ? colors.error : colors.primary;
+
+    final status = _isRecording
+        ? 'Recording in progress'
+        : _isPlaying
+            ? 'Playing recording'
+            : _isLoadingAudio
+                ? 'Loading audio...'
+                : 'Ready to record';
+
+    final duration =
+        _isRecording ? _recordingStopwatch.elapsed : _recordingDuration;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            Icon(
+              _isRecording ? Icons.mic : Icons.graphic_eq,
+              color: waveformColor,
+              size: 32,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              status,
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _formatDuration(duration),
+              style: theme.textTheme.headlineLarge?.copyWith(
+                color: waveformColor,
+              ),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              height: 150,
+              child: LineChart(
+                LineChartData(
+                  minY: 0,
+                  maxY: 30,
+                  gridData: const FlGridData(
+                    show: false,
+                  ),
+                  titlesData: const FlTitlesData(
+                    show: false,
+                  ),
+                  borderData: FlBorderData(
+                    show: false,
+                  ),
+                  lineBarsData: [
+                    LineChartBarData(
+                      spots: _waveformData
+                          .asMap()
+                          .entries
+                          .map(
+                            (entry) => FlSpot(
+                              entry.key.toDouble(),
+                              entry.value,
+                            ),
+                          )
+                          .toList(),
+                      isCurved: true,
+                      color: waveformColor,
+                      barWidth: 2,
+                      dotData: const FlDotData(
+                        show: false,
+                      ),
+                      belowBarData: BarAreaData(
+                        show: true,
+                        color: waveformColor.withValues(
+                          alpha: 0.15,
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              ElevatedButton.icon(
-                onPressed: _isRecording ? _stopRecording : _startRecording,
-                icon: Icon(_isRecording ? Icons.stop : Icons.fiber_manual_record),
-                label: Text(_isRecording ? 'Stop Recording' : 'Record Audio'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _isRecording ? Colors.red : const Color(0xFFE91E63),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                ),
-              ),
-              ElevatedButton.icon(
-                onPressed: _pickAudioFile,
-                icon: const Icon(Icons.upload_file),
-                label: const Text('Upload Audio'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFE91E63),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              ElevatedButton.icon(
-                onPressed: _filePath != null && !_isPlaying ? _playAudio : null,
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('Play'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFE91E63),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                ),
-              ),
-              ElevatedButton.icon(
-                onPressed: _isPlaying ? _stopAudio : null,
-                icon: const Icon(Icons.stop),
-                label: const Text('Stop'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFE91E63),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          if (_filePath != null)
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Text(
-                'File: ${_filePath!.split('/').last}',
-                style: const TextStyle(color: Colors.grey),
-              ),
+            const SizedBox(height: 12),
+            Text(
+              'Simulated audio visualization',
+              style: theme.textTheme.bodySmall,
             ),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  // --------------------------------------------------
+  // Current recording card
+  // --------------------------------------------------
+
+  Widget _buildCurrentRecordingCard(
+    BuildContext context,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Current recording',
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(
+                    Icons.audio_file_outlined,
+                    color: colors.onPrimaryContainer,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _recordingName ??
+                            (_hasUnsavedRecording
+                                ? 'Unsaved recording'
+                                : _filePath!.split('/').last),
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Duration: '
+                        '${_formatDuration(_recordingDuration)}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _isBusy || _isPlaying || _isRecording
+                        ? null
+                        : _playAudio,
+                    icon: const Icon(
+                      Icons.play_arrow_rounded,
+                    ),
+                    label: const Text('Play'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _isPlaying ? _stopAudio : null,
+                    icon: const Icon(
+                      Icons.stop_rounded,
+                    ),
+                    label: const Text('Stop'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

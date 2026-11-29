@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import 'core/theme/app_theme.dart';
 import 'pages/shared/welcome_page.dart';
 
 void main() {
@@ -11,10 +13,8 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Fetal Monitoring App',
-      theme: ThemeData(
-        primarySwatch: Colors.deepPurple,
-      ),
+      title: 'SoundScope',
+      theme: AppTheme.lightTheme,
       debugShowCheckedModeBanner: false,
       home: const WelcomePage(),
     );
