@@ -6,7 +6,7 @@ import '../../models/pregnancy_status.dart';
 import '../../models/pregnancy_storage_state.dart';
 import '../../services/pregnancy_storage_service.dart';
 
-class PregnancyHistoryDetailsPage extends StatelessWidget {
+class PregnancyHistoryDetailsPage extends StatefulWidget {
   final String pregnancyId;
 
   const PregnancyHistoryDetailsPage({
@@ -14,10 +14,134 @@ class PregnancyHistoryDetailsPage extends StatelessWidget {
     required this.pregnancyId,
   });
 
+  @override
+  State<PregnancyHistoryDetailsPage> createState() =>
+      _PregnancyHistoryDetailsPageState();
+}
+
+class _PregnancyHistoryDetailsPageState
+    extends State<PregnancyHistoryDetailsPage> {
+  final _storage = PregnancyStorageService();
+
+  bool _isRestoring = false;
+
   String _formatDate(DateTime? date) {
     if (date == null) return 'Not provided';
 
     return DateFormat('MMMM d, yyyy').format(date);
+  }
+
+  bool _requiresReopening(PregnancyProfile pregnancy) {
+    return pregnancy.status == PregnancyStatus.completed ||
+        pregnancy.endedAt != null;
+  }
+
+  Future<void> _restorePregnancy(
+    PregnancyProfile pregnancy,
+  ) async {
+    if (_isRestoring) return;
+
+    final currentPregnancy = _storage.currentPregnancy;
+    final expectedCurrentId = currentPregnancy?.id;
+    final isCompleted = _requiresReopening(pregnancy);
+
+    final actionLabel =
+        isCompleted ? 'Reopen Pregnancy' : 'Unarchive Pregnancy';
+
+    final message = StringBuffer();
+
+    message.write(
+      'Would you like to return "${pregnancy.displayName}" '
+      'to your current pregnancy?\n\n',
+    );
+
+    if (currentPregnancy != null) {
+      message.write(
+        'Your current pregnancy, '
+        '"${currentPregnancy.displayName}", '
+        'will be moved to your pregnancy history. '
+        'Its information and baby profiles will be preserved.\n\n',
+      );
+    }
+
+    if (isCompleted) {
+      message.write(
+        'This pregnancy was previously completed. '
+        'Reopening it will change its status and clear '
+        'any previously recorded end date.\n\n',
+      );
+    }
+
+    message.write(
+      'Your pregnancy information, baby profiles, '
+      'and existing audio recordings will not be deleted.\n\n'
+      'Pregnancy updates will remain paused until '
+      'you choose to resume them. Your existing display '
+      'preferences will remain unchanged.',
+    );
+
+    setState(() => _isRestoring = true);
+
+    var restoredSuccessfully = false;
+
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('$actionLabel?'),
+          content: SingleChildScrollView(
+            child: Text(message.toString()),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(
+                dialogContext,
+                false,
+              ),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(
+                dialogContext,
+                true,
+              ),
+              child: Text(actionLabel),
+            ),
+          ],
+        ),
+      );
+
+      if (confirmed != true || !mounted) return;
+
+      await _storage.restorePregnancy(
+        pregnancy.id,
+        archiveCurrentPregnancy: currentPregnancy != null,
+        expectedCurrentPregnancyId: expectedCurrentId,
+        reopenCompletedPregnancy: isCompleted,
+      );
+
+      restoredSuccessfully = true;
+    } catch (_) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Unable to restore this pregnancy. '
+            'Please review your pregnancy information '
+            'and try again.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isRestoring = false);
+      }
+    }
+
+    if (restoredSuccessfully && mounted) {
+      Navigator.of(context).pop(true);
+    }
   }
 
   Widget _sectionTitle(
@@ -94,6 +218,66 @@ class PregnancyHistoryDetailsPage extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildRestorationControls(
+    BuildContext context,
+    PregnancyProfile pregnancy,
+  ) {
+    final isCompleted = _requiresReopening(pregnancy);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionTitle(context, 'Manage This Pregnancy'),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  isCompleted
+                      ? 'Reopen this pregnancy'
+                      : 'Restore this pregnancy',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  isCompleted
+                      ? 'If you completed this pregnancy '
+                          'by mistake or need to return it '
+                          'to your current pregnancies, '
+                          'you can reopen it here.'
+                      : 'If you archived this pregnancy '
+                          'by mistake or would like to '
+                          'return to it, you can unarchive '
+                          'it whenever you are ready.',
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Your pregnancy information and baby '
+                  'profiles will be preserved. Pregnancy '
+                  'updates will remain paused until '
+                  'you choose to resume them.',
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed:
+                      _isRestoring ? null : () => _restorePregnancy(pregnancy),
+                  icon: Icon(
+                    isCompleted ? Icons.restore : Icons.unarchive_outlined,
+                  ),
+                  label: Text(
+                    isCompleted ? 'Reopen Pregnancy' : 'Unarchive Pregnancy',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -258,6 +442,10 @@ class PregnancyHistoryDetailsPage extends StatelessWidget {
           pregnancy,
         ),
         _buildMemories(context),
+        _buildRestorationControls(
+          context,
+          pregnancy,
+        ),
         const SizedBox(height: 24),
         const Card(
           child: Padding(
@@ -300,46 +488,60 @@ class PregnancyHistoryDetailsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final storage = PregnancyStorageService();
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pregnancy History'),
-      ),
-      body: SafeArea(
-        child: ValueListenableBuilder<PregnancyStorageState>(
-          valueListenable: storage.stateNotifier,
-          builder: (context, state, child) {
-            if (!state.isLoaded) {
-              return const Center(
-                child: Text(
-                  'Pregnancy information is unavailable.',
-                ),
-              );
-            }
-
-            final pregnancy = state.getPregnancyById(
-              pregnancyId,
-            );
-
-            if (pregnancy == null || !pregnancy.isHistorical) {
-              return const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    'This historical pregnancy '
-                    'could not be found.',
-                    textAlign: TextAlign.center,
+    return PopScope(
+      canPop: !_isRestoring,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Pregnancy History'),
+        ),
+        body: SafeArea(
+          child: ValueListenableBuilder<PregnancyStorageState>(
+            valueListenable: _storage.stateNotifier,
+            builder: (context, state, child) {
+              if (_isRestoring) {
+                return const Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircularProgressIndicator(),
+                      SizedBox(height: 16),
+                      Text('Preparing your pregnancy...'),
+                    ],
                   ),
-                ),
-              );
-            }
+                );
+              }
 
-            return _buildContent(
-              context,
-              pregnancy,
-            );
-          },
+              if (!state.isLoaded) {
+                return const Center(
+                  child: Text(
+                    'Pregnancy information is unavailable.',
+                  ),
+                );
+              }
+
+              final pregnancy = state.getPregnancyById(
+                widget.pregnancyId,
+              );
+
+              if (pregnancy == null || !pregnancy.isHistorical) {
+                return const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'This historical pregnancy '
+                      'could not be found.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                );
+              }
+
+              return _buildContent(
+                context,
+                pregnancy,
+              );
+            },
+          ),
         ),
       ),
     );

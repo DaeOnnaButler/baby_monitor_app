@@ -509,6 +509,13 @@ class PregnancyStorageService {
 
       final pregnancy = _requirePregnancy(pregnancyId);
 
+      // Completed and archived pregnancies are
+      // already part of pregnancy history.
+
+      if (pregnancy.isHistorical) {
+        return;
+      }
+
       await _replacePregnancy(
         pregnancy.copyWith(
           status: PregnancyStatus.archived,
@@ -542,6 +549,95 @@ class PregnancyStorageService {
           endedAt: endedAt,
         ),
       );
+    });
+  }
+
+  // ---------------------------------------------
+  // Restore an archived or completed pregnancy
+  // ---------------------------------------------
+
+  Future<PregnancyProfile> restorePregnancy(
+    String pregnancyId, {
+    bool archiveCurrentPregnancy = false,
+    String? expectedCurrentPregnancyId,
+    bool reopenCompletedPregnancy = false,
+  }) {
+    return _enqueue(() async {
+      await _loadInternal();
+
+      final pregnancy = _requirePregnancy(pregnancyId);
+
+      if (!pregnancy.isHistorical) {
+        throw StateError(
+          'Only archived or completed pregnancies '
+          'can be restored.',
+        );
+      }
+
+      if ((pregnancy.status == PregnancyStatus.completed ||
+              pregnancy.endedAt != null) &&
+          !reopenCompletedPregnancy) {
+        throw StateError(
+          'Reopening a completed pregnancy '
+          'requires explicit confirmation.',
+        );
+      }
+
+      final existing = currentPregnancy;
+
+      if (existing?.id != expectedCurrentPregnancyId) {
+        throw StateError(
+          'The current pregnancy has changed. '
+          'Please review your selection and try again.',
+        );
+      }
+
+      if (existing != null && !archiveCurrentPregnancy) {
+        throw StateError(
+          'Archive the current pregnancy before '
+          'restoring another pregnancy.',
+        );
+      }
+
+      final profiles = List<PregnancyProfile>.from(
+        pregnancies,
+      );
+
+      // Preserve the existing current pregnancy.
+
+      if (existing != null) {
+        final currentIndex = profiles.indexWhere(
+          (item) => item.id == existing.id,
+        );
+
+        profiles[currentIndex] = existing.copyWith(
+          status: PregnancyStatus.archived,
+        );
+      }
+
+      // Restore the selected pregnancy without
+      // generating new pregnancy or baby identifiers.
+
+      final restored = pregnancy.copyWith(
+        status: PregnancyStatus.paused,
+        clearEndedAt: true,
+      );
+
+      final restoredIndex = profiles.indexWhere(
+        (item) => item.id == pregnancyId,
+      );
+
+      profiles[restoredIndex] = restored;
+
+      // Save both changes together so that only
+      // one ongoing pregnancy exists at a time.
+
+      await _saveInternal(
+        profiles,
+        restored.id,
+      );
+
+      return restored;
     });
   }
 

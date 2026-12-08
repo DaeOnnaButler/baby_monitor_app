@@ -704,16 +704,32 @@ class _PregnancyManagementPageState extends State<PregnancyManagementPage> {
     );
   }
 
-  void _openPregnancyHistoryDetails(
+  Future<void> _openPregnancyHistoryDetails(
     PregnancyProfile pregnancy,
-  ) {
-    Navigator.of(context).push(
+  ) async {
+    if (_isSaving || _isLoading) return;
+
+    final restored = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (context) => PregnancyHistoryDetailsPage(
           pregnancyId: pregnancy.id,
         ),
       ),
     );
+
+    if (!mounted) return;
+
+    if (restored == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Your pregnancy has been restored. '
+            'You can resume pregnancy updates '
+            'whenever you are ready.',
+          ),
+        ),
+      );
+    }
   }
 
   Widget _buildHistory(
