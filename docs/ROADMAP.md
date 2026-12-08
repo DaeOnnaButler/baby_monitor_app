@@ -40,9 +40,116 @@ The application aims to combine accessible audio monitoring, maternal wellness t
 - [x] Add recording names, timestamps, notes, and favorites.
 - [x] Add recording search, filtering, editing, and deletion.
 
-## Phase 2 — Core Patient Functionality
+## Phase 2A — Extensible Pregnancy Architecture
 
-**Status:** Core prototype functionality implemented and tested
+**Status:** Core prototype implementation and physical device testing complete
+
+### Maternal and Pregnancy Data Architecture
+
+- [x] Separate maternal information from pregnancy profiles.
+- [x] Establish persistent unique pregnancy identifiers.
+- [x] Establish persistent unique baby identifiers.
+- [x] Support singleton and multiple pregnancies.
+- [x] Support unknown or unconfirmed pregnancy plurality.
+- [x] Implement individual baby profiles and nicknames.
+- [x] Implement persistent pregnancy storage.
+- [x] Implement atomic pregnancy storage updates.
+- [x] Implement shared pregnancy state notifications.
+- [x] Implement legacy pregnancy information migration.
+- [x] Preserve existing personal information and audio memories.
+
+### Pregnancy Management and History
+
+- [x] Create and manage pregnancy profiles.
+- [x] Add a new pregnancy without deleting previous pregnancies.
+- [x] Customize pregnancy names and due dates.
+- [x] Manage expected baby counts.
+- [x] Support active, paused, completed, and archived statuses.
+- [x] Pause and resume pregnancy updates.
+- [x] Archive pregnancies without requiring a reason.
+- [x] View historical pregnancies.
+- [x] Restore archived pregnancies.
+- [x] Reopen completed pregnancies with confirmation.
+- [x] Restore pregnancies in a paused state.
+- [x] Preserve existing identifiers during lifecycle changes.
+- [x] Preserve audio memories during pregnancy transitions.
+
+### Pregnancy Tracker and Patient Preferences
+
+- [x] Integrate shared pregnancy information with Home.
+- [x] Integrate shared pregnancy information with Profile.
+- [x] Integrate pregnancy architecture with Pregnancy Tracker.
+- [x] Display estimated pregnancy week and trimester.
+- [x] Display estimated due date countdown.
+- [x] Provide weekly educational information.
+- [x] Provide illustrative weekly size comparisons.
+- [x] Include developmental variability statements.
+- [x] Allow users to hide size comparisons.
+- [x] Allow users to hide developmental information.
+- [x] Allow users to hide pregnancy progress.
+- [x] Persist pregnancy display preferences.
+- [x] Synchronize preferences across supported pages.
+- [ ] Implement weekly collectible keepsakes.
+- [ ] Implement pregnancy-specific preference overrides.
+- [ ] Complete medical and educational content review.
+- [ ] Expand sensitive individual baby status controls.
+
+### Pregnancy-Specific Audio Memories
+
+- [x] Associate recordings with pregnancy identifiers.
+- [x] Associate recordings with one or multiple baby profiles.
+- [x] Support pregnancy-only recordings.
+- [x] Support unassigned recordings.
+- [x] Preserve backward compatibility with legacy recordings.
+- [x] Add pregnancy selection to the save recording dialog.
+- [x] Add optional baby associations to the save dialog.
+- [x] Capture the current pregnancy suggestion when recording begins.
+- [x] Filter My Memories by pregnancy.
+- [x] Filter My Memories by baby profile.
+- [x] Combine favorites with pregnancy and baby filters.
+- [x] Search recordings using pregnancy and baby names.
+- [x] Assign and reassign existing recordings.
+- [x] Remove recording associations without deleting audio.
+- [x] Preserve recording identity, notes, and favorite status.
+- [x] Display pregnancy-specific recording and favorite counts.
+- [x] Display individual baby recording and favorite counts.
+- [x] Open filtered audio collections from Pregnancy History.
+- [x] Refresh counts after returning from My Memories.
+- [x] Access historical memories without restoring pregnancies.
+- [x] Distinguish personal memory labels from acoustic source attribution.
+
+### Testing and Verification
+
+- [x] 130 automated model and service tests previously passed.
+- [x] 38 pregnancy management device checks passed.
+- [x] 18 pregnancy restoration device checks passed.
+- [x] 22 Audio Monitor device checks passed.
+- [x] 33 My Memories device checks passed.
+- [x] 24 Pregnancy History audio integration checks passed.
+- [ ] Confirm final full regression test results.
+- [ ] Expand automated widget and integration testing.
+- [ ] Complete final GitHub milestone checkpoint.
+
+A total of 135 manual device checks passed across the five
+pregnancy architecture and audio integration testing sessions.
+
+These results establish prototype functionality, not clinical
+validation, production security, or medical device readiness.
+
+### Remaining Longitudinal Features
+
+- [ ] Pregnancy-specific wellness logs.
+- [ ] Pregnancy-specific journal entries.
+- [ ] Historical wellness collections.
+- [ ] Pregnancy milestone collections.
+- [ ] Digital pregnancy scrapbook.
+- [ ] Pregnancy-specific data export.
+- [ ] Secure account-specific storage.
+- [ ] Pregnancy-specific research consent.
+
+## Phase 2B — Core Patient Functionality
+
+**Status:** In development — Daily Wellness Log is next
 
 ### Profile
 
@@ -57,10 +164,10 @@ The application aims to combine accessible audio monitoring, maternal wellness t
 
 ### Home
 
-- [ ] Personalized greeting.
-- [ ] Pregnancy progress overview.
+- [x] Personalized greeting.
+- [x] Pregnancy progress overview.
 - [ ] Daily wellness summary.
-- [ ] Quick access to audio memories.
+- [x] Quick access to audio memories.
 - [ ] Quick access to daily check-ins.
 - [ ] Future Care Finder access.
 
@@ -90,14 +197,83 @@ The application aims to combine accessible audio monitoring, maternal wellness t
 
 ### Pregnancy Tracker
 
-- [ ] Estimated pregnancy week and day.
-- [ ] Trimester tracking.
-- [ ] Estimated due date countdown.
-- [ ] Weekly developmental information.
+- [x] Estimated pregnancy week and day.
+- [x] Trimester tracking.
+- [x] Estimated due date countdown.
+- [x] Weekly developmental information.
 - [ ] Pregnancy milestone tracking.
 - [ ] Support for pregnancy completion and changes in pregnancy status.
 
-## Phase 3 — Authentication, Security, and Privacy
+## Phase 3 — Advanced Audio Acquisition and Fetal Signal Processing
+
+**Status:** Planned — core research and development priority
+
+### Audio Acquisition
+
+- [x] Basic in-app audio recording and playback.
+- [x] Basic external audio file selection and playback.
+- [ ] Define supported audio formats and acquisition requirements.
+- [ ] Implement permanent external audio file import.
+- [ ] Preserve original audio formats and metadata.
+- [ ] Evaluate phone microphone acquisition limitations.
+- [ ] Investigate external fetal monitoring devices.
+- [ ] Evaluate wired, wireless, and file-based device integration.
+- [ ] Investigate synchronized multichannel audio acquisition.
+- [ ] Record sensor configuration and acquisition metadata.
+
+### Audio Processing
+
+- [ ] Establish an experimental audio processing pipeline.
+- [ ] Investigate environmental noise reduction.
+- [ ] Investigate maternal physiological sound interference.
+- [ ] Investigate maternal digestive sound interference.
+- [ ] Investigate movement and sensor handling artifacts.
+- [ ] Investigate candidate fetal movement signal isolation.
+- [ ] Assess fetal cardiac signal feasibility.
+- [ ] Evaluate bandpass filtering.
+- [ ] Evaluate spectral subtraction and adaptive filtering.
+- [ ] Evaluate wavelet and time-frequency methods.
+- [ ] Evaluate machine learning source separation.
+- [ ] Investigate accelerometer-assisted artifact reduction.
+- [ ] Investigate multi-fetal acoustic source separation.
+- [ ] Estimate recording quality and attribution uncertainty.
+
+### Audio Studio
+
+- [ ] Actual audio waveform visualization.
+- [ ] Spectrogram visualization.
+- [ ] Original and processed audio playback.
+- [ ] Residual signal playback.
+- [ ] Experimental processing controls.
+- [ ] Signal annotations.
+- [ ] Audio quality indicators.
+- [ ] Preserve original recordings without modification.
+- [ ] Store processed recordings separately.
+- [ ] Record processing parameters and algorithm versions.
+- [ ] Integrate appropriate processed audio with My Memories.
+
+### Research Validation and Safety
+
+- [ ] Establish appropriate reference measurements.
+- [ ] Evaluate performance using synthetic or approved datasets.
+- [ ] Assess signal preservation and processing artifacts.
+- [ ] Assess singleton and multiple pregnancy performance.
+- [ ] Validate candidate fetal-origin signal identification.
+- [ ] Validate source attribution uncertainty.
+- [ ] Establish reproducible processing workflows.
+- [ ] Implement secure research audio storage.
+
+SoundScope must not claim that a recorded or processed sound
+originates from a fetus without appropriate validation.
+
+Personal pregnancy and baby labels are organizational metadata,
+not evidence of acoustic source identity.
+
+Audio feasibility research may proceed using synthetic or
+appropriately authorized datasets. Real participant collection
+requires appropriate security, consent, and research approvals.
+
+## Phase 4 — Authentication, Security, and Privacy
 
 **Status: Planned**
 
@@ -119,7 +295,7 @@ The application aims to combine accessible audio monitoring, maternal wellness t
 
 No real participant information should be collected until appropriate security, consent, and research approval requirements are satisfied.
 
-## Phase 4 — Monitoring and Research Services
+## Phase 5 — Monitoring and Research Services
 
 **Status: Planned**
 
@@ -154,15 +330,16 @@ No real participant information should be collected until appropriate security, 
 - [ ] Data synchronization.
 - [ ] Research data quality assessment.
 
-### Audio Monitoring
+### Audio Monitoring Coordination
 
-- [ ] Actual audio waveform visualization.
-- [ ] Audio signal processing.
-- [ ] Audio quality assessment.
-- [ ] Research validation of fetal audio monitoring.
-- [ ] Secure research audio storage.
+Advanced audio acquisition and processing are managed in Phase 3.
 
-## Phase 5 — Healthcare Accessibility
+- [ ] Synchronize audio and environmental measurements.
+- [ ] Synchronize audio and accelerometer measurements.
+- [ ] Integrate approved research audio collection workflows.
+- [ ] Maintain independent personal and research audio storage.
+
+## Phase 6 — Healthcare Accessibility
 
 **Status: Planned**
 
@@ -204,7 +381,7 @@ No real participant information should be collected until appropriate security, 
 - [ ] Location-appropriate emergency numbers.
 - [ ] Emergency access regardless of insurance network.
 
-## Phase 6 — Research Infrastructure
+## Phase 7 — Research Infrastructure
 
 **Status: Planned**
 
@@ -219,7 +396,7 @@ No real participant information should be collected until appropriate security, 
 - [ ] Audit logging.
 - [ ] Research protocol and ethics compliance.
 
-## Phase 7 — Design and Personalization
+## Phase 8 — Design and Personalization
 
 **Status: Planned**
 
@@ -242,7 +419,7 @@ No real participant information should be collected until appropriate security, 
 - [ ] Refined page transitions.
 - [ ] Consistent typography and reusable components.
 
-## Phase 8 — Testing and Deployment
+## Phase 9 — Testing and Deployment
 
 **Status: Planned**
 

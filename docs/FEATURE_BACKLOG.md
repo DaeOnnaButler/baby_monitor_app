@@ -14,7 +14,7 @@ This document tracks proposed features, future enhancements, technical dependenc
 ## SS-001 — Shared Patient Profile
 
 **Priority:** P1  
-**Status:** In development
+**Status:** Core prototype implemented and tested
 
 Allow users to create and manage personal and pregnancy information that can be accessed across the application.
 
@@ -33,7 +33,7 @@ Allow users to create and manage personal and pregnancy information that can be 
 ## SS-002 — Pregnancy Growth Tracker
 
 **Priority:** P1  
-**Status:** Planned
+**Status:** Core tracker and preferences implemented; content review pending
 
 Provide estimated pregnancy progress and educational information based on the user's entered due date.
 
@@ -50,15 +50,15 @@ Provide estimated pregnancy progress and educational information based on the us
 
 ### Patient Comfort and Pregnancy Preferences
 
-- [ ] Include reassuring developmental variability statements.
-- [ ] Clearly distinguish illustrations from fetal measurements.
-- [ ] Allow users to disable weekly size comparisons.
-- [ ] Allow users to hide developmental information.
-- [ ] Allow users to hide pregnancy progress and countdowns.
+- [x] Include reassuring developmental variability statements.
+- [x] Clearly distinguish illustrations from fetal measurements.
+- [x] Allow users to disable weekly size comparisons.
+- [x] Allow users to hide developmental information.
+- [x] Allow users to hide pregnancy progress and countdowns.
 - [ ] Allow users to disable weekly collectible illustrations.
 - [ ] Persist individual pregnancy preferences.
-- [ ] Synchronize preferences across application pages.
-- [ ] Support pausing or discontinuing pregnancy updates.
+- [x] Synchronize preferences across application pages.
+- [x] Support pausing or discontinuing pregnancy updates.
 - [ ] Provide sensitive pregnancy completion and loss controls.
 - [ ] Review educational language for medical accuracy
       and emotional sensitivity.
@@ -77,7 +77,7 @@ Provide estimated pregnancy progress and educational information based on the us
 ## SS-003 — My Memories
 
 **Priority:** P1  
-**Status:** Core functionality implemented
+**Status:** Core library and pregnancy-specific collections implemented and tested
 
 Allow users to capture and revisit meaningful audio recordings.
 
@@ -103,10 +103,38 @@ Allow users to capture and revisit meaningful audio recordings.
 
 Personal recordings must not automatically become research data.
 
+### Pregnancy-Specific Memory Collections — Implemented
+
+- Pregnancy and baby identifiers.
+- Optional pregnancy and baby associations.
+- Multiple baby associations per recording.
+- Unassigned recording support.
+- Backward compatibility with existing recordings.
+- Pregnancy and baby-specific filters.
+- Combined search and favorite filters.
+- Pregnancy and baby nickname search.
+- Recording reassignment and unassignment.
+- Historical pregnancy audio collections.
+- Individual baby audio collections.
+- Recording and favorite counts in Pregnancy History.
+- Automatic count refresh after returning from My Memories.
+- Preservation of recordings during pregnancy lifecycle changes.
+
+### Verification
+
+- 12 audio recording model tests.
+- 18 recording storage service tests.
+- 22 Audio Monitor manual device checks.
+- 33 My Memories manual device checks.
+- 24 Pregnancy History audio integration checks.
+
+Personal baby associations do not establish which baby
+produced a recorded sound.
+
 ## SS-004 — Daily Wellness Log
 
 **Priority:** P1  
-**Status:** Planned
+**Status:** Next development milestone
 
 Allow users to document their daily wellness and pregnancy experiences.
 
@@ -121,6 +149,45 @@ Allow users to document their daily wellness and pregnancy experiences.
 - Historical wellness trends.
 
 The log should support optional entries without making diagnostic claims.
+
+### Planned Implementation
+
+- [ ] Persistent wellness entry model.
+- [ ] Unique wellness entry identifiers.
+- [ ] Optional pregnancy associations.
+- [ ] Support wellness entries without a current pregnancy.
+- [ ] Optional mood and emotional wellness tracking.
+- [ ] Optional energy tracking.
+- [ ] Optional stress tracking.
+- [ ] Optional sleep tracking.
+- [ ] Optional physical symptom tracking.
+- [ ] Optional hydration and nutrition tracking.
+- [ ] Optional activity tracking.
+- [ ] Personal journal entries.
+- [ ] Appointment notes.
+- [ ] Save, edit, and delete entries.
+- [ ] Historical entries and calendar navigation.
+- [ ] Pregnancy-specific wellness history.
+- [ ] Weekly and monthly descriptive summaries.
+- [ ] Customizable wellness logging preferences.
+- [ ] Historical pregnancy journal integration.
+- [ ] Automated model and storage tests.
+- [ ] Physical device testing.
+
+### Patient Comfort and Safety
+
+All wellness fields should be optional. Unanswered questions
+must remain missing rather than being recorded as zero,
+normal, or an automatically selected response.
+
+Users should not be required to log every day.
+
+The wellness log must not diagnose conditions, assess fetal
+health, or imply continuous clinical monitoring.
+
+Personal wellness information must remain separate from
+research collection unless appropriate consent and
+authorization are obtained.
 
 ## SS-005 — Authentication and Secure Storage
 
@@ -396,10 +463,105 @@ Provide secure communication between users and appropriately authorized recipien
 
 Messaging must not imply continuous clinical monitoring or emergency response.
 
+## SS-018 — Advanced Audio Acquisition and Fetal Signal Processing
+
+**Priority:** P1 — Core research functionality
+**Status:** Planned; basic audio acquisition prototype implemented
+
+### Purpose
+
+Develop and evaluate accessible audio acquisition and
+experimental signal processing methods for maternal and
+fetal acoustic research.
+
+Investigate whether candidate fetal movement-related sounds
+can be distinguished from environmental noise, maternal
+physiological sounds, and recording artifacts.
+
+### Audio Acquisition
+
+- [x] Basic in-app microphone recording.
+- [x] Basic audio playback.
+- [x] Persistent personal audio recordings.
+- [x] Basic external audio file selection and playback.
+- [ ] Permanent external audio file import.
+- [ ] External monitoring device integration.
+- [ ] Audio format and metadata preservation.
+- [ ] Sensor configuration metadata.
+- [ ] Synchronized multichannel audio acquisition.
+- [ ] Environmental reference microphone evaluation.
+- [ ] Maternal physiological reference signal evaluation.
+
+### Signal Processing
+
+- [ ] Environmental noise reduction.
+- [ ] Maternal physiological sound separation.
+- [ ] Maternal digestive sound interference reduction.
+- [ ] Motion and handling artifact reduction.
+- [ ] Candidate fetal movement signal isolation.
+- [ ] Fetal cardiac signal feasibility assessment.
+- [ ] Bandpass and adaptive filtering.
+- [ ] Spectral subtraction.
+- [ ] Wavelet-based processing.
+- [ ] Time-frequency analysis.
+- [ ] Machine learning source separation.
+- [ ] Accelerometer-assisted artifact reduction.
+- [ ] Multi-fetal source separation feasibility.
+- [ ] Recording quality assessment.
+- [ ] Signal attribution uncertainty assessment.
+
+### Audio Studio and Visualization
+
+- [ ] Actual waveform visualization.
+- [ ] Spectrogram visualization.
+- [ ] Original audio playback.
+- [ ] Processed audio playback.
+- [ ] Residual audio playback.
+- [ ] Experimental processing controls.
+- [ ] Signal annotation tools.
+- [ ] Audio quality indicators.
+- [ ] Integration with My Memories.
+
+### Data Integrity
+
+- [ ] Preserve original audio without modification.
+- [ ] Store processed audio separately.
+- [ ] Preserve recording identifiers.
+- [ ] Record processing parameters.
+- [ ] Record algorithm versions.
+- [ ] Maintain processing provenance.
+- [ ] Separate personal audio from research audio.
+- [ ] Establish reproducible processing workflows.
+
+### Research and Safety Requirements
+
+- [ ] Evaluate phone microphone and external sensor limitations.
+- [ ] Establish appropriate reference measurements.
+- [ ] Assess performance using synthetic or approved datasets.
+- [ ] Evaluate signal preservation and processing artifacts.
+- [ ] Validate candidate fetal-origin signal identification.
+- [ ] Evaluate singleton and multiple pregnancy performance.
+- [ ] Establish appropriate research consent and data protection.
+
+SoundScope must not assume that noise reduction or source
+separation produces a verified fetal signal.
+
+A single microphone may not provide sufficient information
+to distinguish overlapping acoustic sources reliably.
+
+The presence or absence of recorded sounds must not be
+interpreted as evidence of fetal well-being.
+
+Personal baby labels are organizational metadata and must
+remain separate from validated acoustic source attribution.
+
+**Dependencies:** SS-003, SS-005, SS-007 where applicable,
+SS-019, and SS-020.
+
 ## SS-019 — Multiple Pregnancy Support and Multi-Fetal Audio Processing
 
 **Priority:** P1 — Core application and research functionality  
-**Status:** Planned
+**Status:** Pregnancy architecture implemented; multi-fetal signal research pending
 
 ### Purpose
 
@@ -409,26 +571,27 @@ Investigate the feasibility of distinguishing potential fetal-origin acoustic si
 
 ### Patient Experience
 
-- [ ] Optional number of expected babies.
-- [ ] Support for unknown or unconfirmed pregnancy plurality.
-- [ ] Individual baby profiles.
-- [ ] Optional individual baby nicknames.
-- [ ] Shared pregnancy timeline.
+- [x] Optional number of expected babies.
+- [x] Support for unknown or unconfirmed pregnancy plurality.
+- [x] Individual baby profiles.
+- [x] Optional individual baby nicknames.
+- [x] Shared pregnancy timeline.
 - [ ] Individual baby observations.
-- [ ] Pregnancy-level and baby-specific audio memories.
+- [x] Pregnancy-level and baby-specific audio memories.
 - [ ] Multiple pregnancy support within My Growing Collection.
-- [ ] Previous pregnancy history.
+- [x] Previous pregnancy history.
 - [ ] Sensitive management of changes in pregnancy status, including the loss of one baby in a multiple pregnancy.
 
 ### Data Architecture
 
-- [ ] Separate maternal and pregnancy profiles.
-- [ ] Support multiple baby profiles per pregnancy.
-- [ ] Persistent unique identifiers for each baby.
-- [ ] Associate recordings with one, multiple, or unidentified fetal sources.
-- [ ] Distinguish personal recording labels from validated source attribution.
-- [ ] Preserve pregnancy history and associated memories.
-- [ ] Migrate existing singleton profile information without data loss.
+- [x] Separate maternal and pregnancy profiles.
+- [x] Support multiple baby profiles per pregnancy.
+- [x] Persistent unique identifiers for each baby.
+- [x] Associate personal recordings with one, multiple, or no baby profiles.
+- [ ] Establish validated acoustic source attribution independently of personal labels.
+- [x] Distinguish personal recording labels from validated source attribution.
+- [x] Preserve pregnancy history and associated memories.
+- [x] Migrate existing singleton profile information without data loss.
 
 ### Audio Acquisition and Signal Processing
 
@@ -467,7 +630,7 @@ Pregnancy preferences and sensitive pregnancy status controls must accommodate m
 ## SS-020 — Pregnancy History and Longitudinal Pregnancy Support
 
 **Priority:** P1 — Foundational data architecture / P2 — Full feature implementation  
-**Status:** Planned
+**Status:** Core pregnancy history and audio integration implemented and tested
 
 ### Purpose
 
@@ -477,27 +640,28 @@ Users should be able to begin a new pregnancy journey without deleting or overwr
 
 ### Data Architecture
 
-- [ ] Support multiple pregnancy profiles per maternal account.
-- [ ] Assign persistent unique pregnancy identifiers.
-- [ ] Associate individual baby profiles with their respective pregnancies.
-- [ ] Associate audio recordings with pregnancy identifiers.
+- [x] Support multiple pregnancy profiles within the local maternal profile.
+- [ ] Associate pregnancy profiles with authenticated maternal accounts.
+- [x] Assign persistent unique pregnancy identifiers.
+- [x] Associate individual baby profiles with their respective pregnancies.
+- [x] Associate audio recordings with pregnancy identifiers.
 - [ ] Associate wellness logs and journal entries with pregnancy identifiers where applicable.
 - [ ] Maintain pregnancy-specific preferences and status.
-- [ ] Preserve historical information during data migrations.
-- [ ] Support active and archived pregnancy profiles.
+- [x] Preserve historical information during data migrations.
+- [x] Support active and archived pregnancy profiles.
 
 ### Patient Experience
 
-- [ ] My Pregnancy History page.
-- [ ] Add a new pregnancy.
-- [ ] View current pregnancy.
-- [ ] View previous pregnancies.
-- [ ] Customize pregnancy names.
-- [ ] Archive pregnancy information.
-- [ ] Preserve previous audio memories.
+- [x] My Pregnancy History page.
+- [x] Add a new pregnancy.
+- [x] View current pregnancy.
+- [x] View previous pregnancies.
+- [x] Customize pregnancy names.
+- [x] Archive pregnancy information.
+- [x] Preserve previous audio memories.
 - [ ] Preserve previous journal entries and wellness logs.
 - [ ] Preserve milestone collections.
-- [ ] Filter My Memories by pregnancy and baby.
+- [x] Filter My Memories by pregnancy and baby.
 - [ ] Export individual pregnancy memories.
 - [ ] Optional digital pregnancy scrapbook.
 - [ ] Selectively delete pregnancy information.
@@ -505,12 +669,12 @@ Users should be able to begin a new pregnancy journey without deleting or overwr
 ### Emotional Well-Being and Accessibility
 
 - [ ] Support sensitive pregnancy completion and loss controls.
-- [ ] Allow archiving without requiring a reason.
+- [x] Allow archiving without requiring a reason.
 - [ ] Avoid automatic celebratory messages following pregnancy transitions.
 - [ ] Stop pregnancy-related reminders when a pregnancy is archived.
 - [ ] Allow users to hide archived pregnancies from their main dashboard.
 - [ ] Require confirmation before permanently deleting information.
-- [ ] Preserve memories unless the user explicitly chooses to delete them.
+- [x] Preserve memories unless the user explicitly chooses to delete them.
 
 ### Research Considerations
 
@@ -535,6 +699,25 @@ SS-018 — Advanced Audio Acquisition and Fetal Signal Processing
 SS-019 — Multiple Pregnancy Support
 ---
 
+### Implemented Lifecycle and Memory Features
+
+- [x] Pause and resume pregnancy updates.
+- [x] Complete pregnancies without requiring an outcome.
+- [x] Restore archived pregnancies.
+- [x] Reopen completed pregnancies with confirmation.
+- [x] Restore pregnancy updates in a paused state.
+- [x] Preserve existing pregnancy and baby identifiers.
+- [x] Preserve audio associations during lifecycle changes.
+- [x] View historical pregnancy recording counts.
+- [x] View historical pregnancy favorite counts.
+- [x] Open pregnancy-specific audio collections.
+- [x] Open individual baby audio collections.
+- [x] Refresh memory counts after returning from My Memories.
+- [x] Access historical memories without restoring pregnancies.
+- [ ] Integrate historical wellness and journal collections.
+- [ ] Implement pregnancy-specific preference overrides.
+- [ ] Implement secure pregnancy-specific export and deletion.
+
 ## Technical Debt and Known Limitations
 
 - Existing informational Flutter analyzer issues.
@@ -547,7 +730,15 @@ SS-019 — Multiple Pregnancy Support
 - No account-specific data isolation.
 - Swift Package Manager compatibility warning.
 - Android build and device testing pending.
-- Automated test coverage pending.
+- 130 automated model and service tests previously passed.
+- Final regression test confirmation pending.
+- Additional widget and integration test coverage pending.
+- 135 manual pregnancy architecture and audio integration checks passed.
+- Permanent external audio import and format preservation pending.
+- Audio source separation and attribution remain unvalidated.
+- Pregnancy educational content requires accuracy review.
+- Pregnancy-specific display preference overrides pending.
+- Individual baby lifecycle and expected count semantics require refinement.
 - Clinical validation pending.
 
 ## Future Ideas

@@ -5,6 +5,9 @@ import '../../models/pregnancy_profile.dart';
 import '../../models/pregnancy_status.dart';
 import '../../models/pregnancy_storage_state.dart';
 import '../../services/pregnancy_storage_service.dart';
+import '../../services/recording_storage_service.dart';
+import '../../models/audio_recording.dart';
+import 'saved_recordings_page.dart';
 
 class PregnancyHistoryDetailsPage extends StatefulWidget {
   final String pregnancyId;
@@ -23,7 +26,138 @@ class _PregnancyHistoryDetailsPageState
     extends State<PregnancyHistoryDetailsPage> {
   final _storage = PregnancyStorageService();
 
+  final _recordingStorage = RecordingStorageService();
+
+  List<AudioRecording> _pregnancyRecordings = [];
+
   bool _isRestoring = false;
+  bool _isLoadingMemories = true;
+  bool _hasMemoryError = false;
+  bool _isOpeningMemories = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMemories();
+  }
+
+  Future<void> _loadMemories() async {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoadingMemories = true;
+      _hasMemoryError = false;
+    });
+
+    try {
+      final recordings = await _recordingStorage.getRecordingsForPregnancy(
+        widget.pregnancyId,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _pregnancyRecordings = recordings;
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        _hasMemoryError = true;
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingMemories = false;
+        });
+      }
+    }
+  }
+
+  int get _favoriteCount =>
+      _pregnancyRecordings.where((recording) => recording.isFavorite).length;
+
+  List<AudioRecording> _recordingsForBaby(String babyId) {
+    return _pregnancyRecordings
+        .where(
+          (recording) => recording.babyIds.contains(babyId),
+        )
+        .toList();
+  }
+
+  String _memoryCountLabel(
+    int count,
+    int favorites,
+  ) {
+    final recordingLabel = count == 1 ? 'recording' : 'recordings';
+
+    final favoriteLabel = favorites == 1 ? 'favorite' : 'favorites';
+
+    return '$count $recordingLabel · '
+        '$favorites $favoriteLabel';
+  }
+
+  String _babyMemorySummary(String babyId) {
+    if (_isLoadingMemories) {
+      return 'Loading audio memories...';
+    }
+
+    if (_hasMemoryError) {
+      return 'Memory count unavailable';
+    }
+
+    final recordings = _recordingsForBaby(babyId);
+
+    final favorites =
+        recordings.where((recording) => recording.isFavorite).length;
+
+    return _memoryCountLabel(
+      recordings.length,
+      favorites,
+    );
+  }
+
+  Future<void> _openMemories({
+    String? babyId,
+  }) async {
+    if (_isRestoring || _isOpeningMemories) return;
+
+    setState(() {
+      _isOpeningMemories = true;
+    });
+
+    try {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SavedRecordingsPage(
+            initialPregnancyId: widget.pregnancyId,
+            initialBabyId: babyId,
+          ),
+        ),
+      );
+
+      if (!mounted) return;
+
+      await _loadMemories();
+    } catch (_) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Unable to open your memories. '
+            'Please try again.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isOpeningMemories = false;
+        });
+      }
+    }
+  }
 
   String _formatDate(DateTime? date) {
     if (date == null) return 'Not provided';
@@ -361,14 +495,32 @@ class _PregnancyHistoryDetailsPageState
                   ),
                 ),
                 title: Text(baby.displayName),
-                subtitle: Text(
-                  baby.hasNickname ? baby.label : 'No nickname added',
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      baby.hasNickname ? baby.label : 'No nickname added',
+                    ),
+                    if (baby.isArchived) const Text('Archived profile'),
+                    const SizedBox(height: 6),
+                    Text(
+                      _babyMemorySummary(baby.id),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: _isRestoring || _isOpeningMemories
+                          ? null
+                          : () => _openMemories(
+                                babyId: baby.id,
+                              ),
+                      icon: const Icon(
+                        Icons.graphic_eq,
+                        size: 18,
+                      ),
+                      label: const Text('View audio memories'),
+                    ),
+                  ],
                 ),
-                trailing: baby.isArchived
-                    ? const Chip(
-                        label: Text('Archived'),
-                      )
-                    : null,
               ),
             ),
           ),
@@ -379,32 +531,127 @@ class _PregnancyHistoryDetailsPageState
   Widget _buildMemories(
     BuildContext context,
   ) {
+    final theme = Theme.of(context);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _sectionTitle(context, 'Memories'),
-        const Card(
+        Card(
           child: Column(
             children: [
-              ListTile(
-                leading: Icon(Icons.graphic_eq),
-                title: Text('Audio memories'),
-                subtitle: Text(
-                  'Pregnancy-specific audio collections '
-                  'are planned for a future update.',
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 24,
+                          backgroundColor: theme.colorScheme.primaryContainer,
+                          child: Icon(
+                            Icons.graphic_eq,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Audio memories',
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    if (_isLoadingMemories)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: 12,
+                        ),
+                        child: LinearProgressIndicator(),
+                      )
+                    else if (_hasMemoryError) ...[
+                      const Text(
+                        'Unable to load the memory count.',
+                      ),
+                      TextButton.icon(
+                        onPressed: _isOpeningMemories ? null : _loadMemories,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Try again'),
+                      ),
+                    ] else ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildMemoryCount(
+                              context,
+                              icon: Icons.audio_file_outlined,
+                              count: _pregnancyRecordings.length,
+                              label: 'Recordings',
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _buildMemoryCount(
+                              context,
+                              icon: Icons.favorite_border,
+                              count: _favoriteCount,
+                              label: 'Favorites',
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      if (_pregnancyRecordings.isEmpty)
+                        const Text(
+                          'There are no audio memories '
+                          'associated with this pregnancy yet.',
+                        )
+                      else
+                        const Text(
+                          'Revisit the audio memories '
+                          'you saved for this journey.',
+                        ),
+                    ],
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: _isRestoring || _isOpeningMemories
+                          ? null
+                          : () => _openMemories(),
+                      icon: const Icon(
+                        Icons.folder_open_outlined,
+                      ),
+                      label: const Text(
+                        'View audio memories',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'You can access these recordings '
+                      'without restoring this pregnancy.',
+                      style: theme.textTheme.bodySmall,
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
                 ),
               ),
-              Divider(height: 1),
-              ListTile(
-                leading: Icon(Icons.auto_stories_outlined),
+              const Divider(height: 1),
+              const ListTile(
+                leading: Icon(
+                  Icons.auto_stories_outlined,
+                ),
                 title: Text('Journal entries'),
                 subtitle: Text(
                   'Planned for a future update',
                 ),
               ),
-              Divider(height: 1),
-              ListTile(
-                leading: Icon(Icons.collections_outlined),
+              const Divider(height: 1),
+              const ListTile(
+                leading: Icon(
+                  Icons.collections_outlined,
+                ),
                 title: Text('Weekly keepsakes'),
                 subtitle: Text(
                   'Planned for a future update',
@@ -416,12 +663,51 @@ class _PregnancyHistoryDetailsPageState
         const Padding(
           padding: EdgeInsets.all(12),
           child: Text(
-            'Your existing audio recordings remain '
-            'available in My Memories. They have not '
-            'yet been assigned to individual pregnancies.',
+            'Archiving or restoring a pregnancy does '
+            'not delete your audio memories. You can '
+            'manage recording associations in My Memories.',
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildMemoryCount(
+    BuildContext context, {
+    required IconData icon,
+    required int count,
+    required String label,
+  }) {
+    final theme = Theme.of(context);
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            icon,
+            color: theme.colorScheme.onPrimaryContainer,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '$count',
+            style: theme.textTheme.headlineMedium?.copyWith(
+              color: theme.colorScheme.onPrimaryContainer,
+            ),
+          ),
+          Text(
+            label,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onPrimaryContainer,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -489,7 +775,7 @@ class _PregnancyHistoryDetailsPageState
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: !_isRestoring,
+      canPop: !_isRestoring && !_isOpeningMemories,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Pregnancy History'),
