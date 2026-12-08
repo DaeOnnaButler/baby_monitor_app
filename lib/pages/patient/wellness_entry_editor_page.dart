@@ -13,6 +13,8 @@ class WellnessEntryEditorPage extends StatefulWidget {
   final DateTime? initialDate;
   final String? initialPregnancyId;
   final WellnessCategory? initialCategory;
+  final WellnessStorageService? storageService;
+  final PregnancyStorageService? pregnancyStorageService;
 
   const WellnessEntryEditorPage({
     super.key,
@@ -20,6 +22,8 @@ class WellnessEntryEditorPage extends StatefulWidget {
     this.initialDate,
     this.initialPregnancyId,
     this.initialCategory,
+    this.storageService,
+    this.pregnancyStorageService,
   });
 
   @override
@@ -27,10 +31,9 @@ class WellnessEntryEditorPage extends StatefulWidget {
       _WellnessEntryEditorPageState();
 }
 
-class _WellnessEntryEditorPageState
-    extends State<WellnessEntryEditorPage> {
-  final _storage = WellnessStorageService();
-  final _pregnancyStorage = PregnancyStorageService();
+class _WellnessEntryEditorPageState extends State<WellnessEntryEditorPage> {
+  late final WellnessStorageService _storage;
+  late final PregnancyStorageService _pregnancyStorage;
 
   late WellnessEntry _draft;
 
@@ -101,12 +104,16 @@ class _WellnessEntryEditorPageState
 
   bool get _isEditing => widget.existingEntry != null;
 
-  WellnessCategory get _category =>
-      WellnessCategory.values[_currentStep];
+  WellnessCategory get _category => WellnessCategory.values[_currentStep];
 
   @override
   void initState() {
     super.initState();
+
+    _storage = widget.storageService ?? WellnessStorageService();
+
+    _pregnancyStorage =
+        widget.pregnancyStorageService ?? PregnancyStorageService();
 
     _draft = widget.existingEntry ??
         WellnessEntry.create(
@@ -215,11 +222,9 @@ class _WellnessEntryEditorPageState
   }
 
   void _markDirty(String value) {
-    if (!_isDirty) {
-      setState(() {
-        _isDirty = true;
-      });
-    }
+    setState(() {
+      _isDirty = true;
+    });
   }
 
   void _showMessage(String message) {
@@ -253,12 +258,8 @@ class _WellnessEntryEditorPageState
     final selected = await showDatePicker(
       context: context,
       initialDate: current,
-      firstDate: current.isBefore(DateTime(1900))
-          ? current
-          : DateTime(1900),
-      lastDate: current.isAfter(today)
-          ? current
-          : today,
+      firstDate: current.isBefore(DateTime(1900)) ? current : DateTime(1900),
+      lastDate: current.isAfter(today) ? current : today,
     );
 
     if (!mounted || selected == null) return;
@@ -271,9 +272,8 @@ class _WellnessEntryEditorPageState
   String _pregnancyLabel(PregnancyProfile pregnancy) {
     final date = pregnancy.dueDate;
 
-    final dueDate = date == null
-        ? ''
-        : ' · Due ${DateFormat.yMMMd().format(date)}';
+    final dueDate =
+        date == null ? '' : ' · Due ${DateFormat.yMMMd().format(date)}';
 
     return '${pregnancy.displayName}$dueDate'
         '${pregnancy.isHistorical ? ' · History' : ''}';
@@ -372,9 +372,7 @@ class _WellnessEntryEditorPageState
   }
 
   int get _answeredCategories {
-    return WellnessCategory.values
-        .where(_categoryHasContent)
-        .length;
+    return WellnessCategory.values.where(_categoryHasContent).length;
   }
 
   String? _validateNumber(
@@ -388,10 +386,7 @@ class _WellnessEntryEditorPageState
 
     final number = double.tryParse(text);
 
-    if (number == null ||
-        !number.isFinite ||
-        number < 0 ||
-        number > maximum) {
+    if (number == null || !number.isFinite || number < 0 || number > maximum) {
       return 'Enter a number between 0 and $maximum.';
     }
 
@@ -505,25 +500,16 @@ class _WellnessEntryEditorPageState
     return _draft.copyWith(
       sleepHours: double.tryParse(sleep),
       clearSleepHours: sleep.isEmpty,
-
       activityMinutes: int.tryParse(activity),
       clearActivityMinutes: activity.isEmpty,
-
       waterIntakeMl: double.tryParse(water),
       clearWaterIntake: water.isEmpty,
-
       physicalNotes: _physicalNotes.text.trim(),
       nutritionNotes: _nutritionNotes.text.trim(),
-
-      pregnancyObservations:
-          _pregnancyObservations.text.trim(),
-
+      pregnancyObservations: _pregnancyObservations.text.trim(),
       movementNotes: _movementNotes.text.trim(),
-
       journalEntry: _journal.text.trim(),
-
       appointmentNotes: _appointmentNotes.text.trim(),
-
       providerQuestions: _providerQuestions.text.trim(),
     );
   }
@@ -552,8 +538,7 @@ class _WellnessEntryEditorPageState
       if (_isEditing) {
         saved = await _storage.updateEntry(
           entry,
-          expectedUpdatedAt:
-              widget.existingEntry!.updatedAt,
+          expectedUpdatedAt: widget.existingEntry!.updatedAt,
         );
       } else {
         saved = await _storage.saveEntry(entry);
@@ -768,8 +753,7 @@ class _WellnessEntryEditorPageState
           label: 'Hours slept',
           controller: _sleepHours,
           maximum: 24,
-          helperText:
-              'Enter the sleep duration you are reporting.',
+          helperText: 'Enter the sleep duration you are reporting.',
         ),
         _rating(
           title: 'How was your sleep quality?',
@@ -913,8 +897,7 @@ class _WellnessEntryEditorPageState
           controller: _activityMinutes,
           maximum: 1440,
           wholeNumber: true,
-          helperText:
-              'Enter the activity duration you are reporting.',
+          helperText: 'Enter the activity duration you are reporting.',
         ),
         _notesField(
           label: 'Physical wellness notes',
@@ -932,8 +915,7 @@ class _WellnessEntryEditorPageState
           label: 'Water intake (mL)',
           controller: _waterIntake,
           maximum: double.maxFinite,
-          helperText:
-              'Enter the amount you are reporting.',
+          helperText: 'Enter the amount you are reporting.',
         ),
         _rating(
           title: 'How is your appetite?',
@@ -1144,9 +1126,7 @@ class _WellnessEntryEditorPageState
             runSpacing: 8,
             children: [
               OutlinedButton(
-                onPressed: _currentStep == 0
-                    ? null
-                    : _previousStep,
+                onPressed: _currentStep == 0 ? null : _previousStep,
                 child: const Text('Back'),
               ),
               TextButton(
@@ -1157,8 +1137,7 @@ class _WellnessEntryEditorPageState
                 onPressed: _nextStep,
                 icon: const Icon(Icons.arrow_forward),
                 label: Text(
-                  _currentStep ==
-                          WellnessCategory.values.length - 1
+                  _currentStep == WellnessCategory.values.length - 1
                       ? 'Review'
                       : 'Next',
                 ),
@@ -1215,18 +1194,12 @@ class _WellnessEntryEditorPageState
                 ),
                 title: Text(category.title),
                 subtitle: Text(
-                  answered
-                      ? 'Contains information'
-                      : 'Not answered',
+                  answered ? 'Contains information' : 'Not answered',
                 ),
                 trailing: Icon(
-                  answered
-                      ? Icons.check_circle_outline
-                      : Icons.edit_outlined,
+                  answered ? Icons.check_circle_outline : Icons.edit_outlined,
                 ),
-                onTap: _isSaving
-                    ? null
-                    : () => _returnToCategory(category),
+                onTap: _isSaving ? null : () => _returnToCategory(category),
               ),
             );
           },
@@ -1246,9 +1219,7 @@ class _WellnessEntryEditorPageState
         ),
         const SizedBox(height: 20),
         FilledButton.icon(
-          onPressed: _isSaving || _answeredCategories == 0
-              ? null
-              : _saveEntry,
+          onPressed: _isSaving || _answeredCategories == 0 ? null : _saveEntry,
           icon: _isSaving
               ? const SizedBox(
                   width: 18,
@@ -1321,9 +1292,7 @@ class _WellnessEntryEditorPageState
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            _isEditing
-                ? 'Edit wellness entry'
-                : 'Wellness check-in',
+            _isEditing ? 'Edit wellness entry' : 'Wellness check-in',
           ),
           leading: IconButton(
             icon: const Icon(Icons.close),
@@ -1341,9 +1310,8 @@ class _WellnessEntryEditorPageState
                   : SingleChildScrollView(
                       controller: _scrollController,
                       padding: const EdgeInsets.all(20),
-                      child: _isReviewing
-                          ? _buildReview()
-                          : _buildGuidedCheckIn(),
+                      child:
+                          _isReviewing ? _buildReview() : _buildGuidedCheckIn(),
                     ),
         ),
       ),
