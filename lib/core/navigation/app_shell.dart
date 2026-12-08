@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../pages/patient/home_page.dart';
-import '../../pages/patient/monitoring_page.dart';
+import '../../pages/patient/daily_log_page.dart';
 import '../../pages/patient/trends_page.dart';
 import '../../pages/patient/secure_messaging_page.dart';
 import '../../pages/patient/profile_page.dart';
@@ -225,7 +225,7 @@ class _AppShellState extends State<AppShell> {
   Widget _buildApplicationShell() {
     final pages = <Widget>[
       HomePage(onNavigate: _selectTab),
-      const MonitoringPage(),
+      const DailyLogPage(),
       const TrendsPage(),
       const SecureMessagingPage(),
       const ProfilePage(),

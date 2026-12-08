@@ -754,3 +754,43 @@ New feature proposals should include:
 - Implementation status.
 
 New ideas can be documented here without changing the current development milestone.
+## SS-021 — Personalized Wellness Logging Experiences
+
+**Priority:** P2  
+**Status:** Planned  
+**Dependencies:** SS-004 — Daily Wellness Log
+
+### Objective
+
+Allow users to personalize how they complete wellness check-ins based on their individual preferences, comfort levels, and accessibility needs.
+
+### Planned Features
+
+- Guided check-in with sequential wellness categories.
+- Flexible check-in with expandable sections.
+- Option to choose a logging experience each time.
+- Persistent default logging preference.
+- Customizable wellness categories.
+- Individual category shortcuts for quick entries.
+- Optional progress indicators.
+- Consistent editing and review functionality across logging experiences.
+- Accessibility support across all logging styles.
+
+### Architecture Requirements
+
+- Reuse the existing WellnessEntry model and WellnessStorageService.
+- Preserve existing wellness entries when switching logging styles.
+- Maintain current and historical pregnancy associations.
+- Keep all wellness questions optional.
+- Preserve the distinction between unanswered questions and explicitly reported responses.
+- Avoid duplicate storage systems or unnecessary data migrations.
+
+### Implementation Plan
+
+- Version 1: Guided wellness check-in.
+- Version 2: Flexible expandable check-in.
+- Version 3: Personalized logging preferences and selection between experiences.
+
+### Acceptance Criteria
+
+Users can switch between supported logging experiences without losing previously saved information. All logging experiences maintain consistent validation, privacy protections, and persistent storage.
