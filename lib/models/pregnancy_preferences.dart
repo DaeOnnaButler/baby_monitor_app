@@ -1,3 +1,5 @@
+import 'pregnancy_profile.dart';
+
 class PregnancyPreferences {
   final bool showSizeComparisons;
   final bool showDevelopmentInformation;
@@ -13,6 +15,10 @@ class PregnancyPreferences {
     this.pausePregnancyUpdates = false,
   });
 
+  // ---------------------------------------------
+  // Display preferences
+  // ---------------------------------------------
+
   bool get displaySizeComparisons =>
       !pausePregnancyUpdates && showSizeComparisons;
 
@@ -24,6 +30,10 @@ class PregnancyPreferences {
 
   bool get displayWeeklyKeepsakes =>
       !pausePregnancyUpdates && showWeeklyKeepsakes;
+
+  // ---------------------------------------------
+  // Copy preferences
+  // ---------------------------------------------
 
   PregnancyPreferences copyWith({
     bool? showSizeComparisons,
@@ -44,6 +54,30 @@ class PregnancyPreferences {
     );
   }
 
+  // ---------------------------------------------
+  // Effective pregnancy preferences
+  //
+  // Combines saved user preferences with the
+  // lifecycle status of the current pregnancy.
+  //
+  // This does not modify the saved preferences.
+  // ---------------------------------------------
+
+  PregnancyPreferences effectiveFor(
+    PregnancyProfile? pregnancy,
+  ) {
+    final shouldPause = pausePregnancyUpdates ||
+        (pregnancy != null && !pregnancy.allowsPregnancyUpdates);
+
+    return copyWith(
+      pausePregnancyUpdates: shouldPause,
+    );
+  }
+
+  // ---------------------------------------------
+  // Convert preferences to JSON
+  // ---------------------------------------------
+
   Map<String, dynamic> toJson() {
     return {
       'showSizeComparisons': showSizeComparisons,
@@ -53,6 +87,10 @@ class PregnancyPreferences {
       'pausePregnancyUpdates': pausePregnancyUpdates,
     };
   }
+
+  // ---------------------------------------------
+  // Restore preferences from JSON
+  // ---------------------------------------------
 
   factory PregnancyPreferences.fromJson(
     Map<String, dynamic> json,

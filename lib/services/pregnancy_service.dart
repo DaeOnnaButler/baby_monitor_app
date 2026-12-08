@@ -1,20 +1,56 @@
 import '../core/utils/pregnancy_calculator.dart';
 import '../data/pregnancy_week_data.dart';
 import '../models/patient_profile.dart';
+import '../models/pregnancy_profile.dart';
 import '../models/pregnancy_week.dart';
 
 class PregnancyService {
   static const int maximumTrackingDays = 294;
 
   // ---------------------------------------------
+  // Resolve estimated due date
+  //
+  // Temporary compatibility with the legacy
+  // PatientProfile model during migration.
+  // ---------------------------------------------
+
+  static DateTime? _resolveDueDate(Object? source) {
+    if (source is PregnancyProfile) {
+      return source.dueDate;
+    }
+
+    if (source is PatientProfile) {
+      return source.dueDate;
+    }
+
+    return null;
+  }
+
+  // ---------------------------------------------
+  // Determine whether updates are allowed
+  // ---------------------------------------------
+
+  static bool allowsPregnancyUpdates(Object? source) {
+    if (source is PregnancyProfile) {
+      return source.allowsPregnancyUpdates;
+    }
+
+    if (source is PatientProfile) {
+      return source.hasDueDate;
+    }
+
+    return false;
+  }
+
+  // ---------------------------------------------
   // Validate pregnancy estimate
   // ---------------------------------------------
 
   static bool hasValidPregnancyEstimate(
-    PatientProfile profile, {
+    Object? source, {
     DateTime? currentDate,
   }) {
-    final dueDate = profile.dueDate;
+    final dueDate = _resolveDueDate(source);
 
     if (dueDate == null) return false;
 
@@ -31,18 +67,18 @@ class PregnancyService {
   // ---------------------------------------------
 
   static int? currentWeek(
-    PatientProfile profile, {
+    Object? source, {
     DateTime? currentDate,
   }) {
     if (!hasValidPregnancyEstimate(
-      profile,
+      source,
       currentDate: currentDate,
     )) {
       return null;
     }
 
     return PregnancyCalculator.pregnancyWeek(
-      profile.dueDate!,
+      _resolveDueDate(source)!,
       currentDate: currentDate,
     );
   }
@@ -52,18 +88,18 @@ class PregnancyService {
   // ---------------------------------------------
 
   static int? currentDay(
-    PatientProfile profile, {
+    Object? source, {
     DateTime? currentDate,
   }) {
     if (!hasValidPregnancyEstimate(
-      profile,
+      source,
       currentDate: currentDate,
     )) {
       return null;
     }
 
     return PregnancyCalculator.pregnancyDay(
-      profile.dueDate!,
+      _resolveDueDate(source)!,
       currentDate: currentDate,
     );
   }
@@ -73,18 +109,18 @@ class PregnancyService {
   // ---------------------------------------------
 
   static int? trimester(
-    PatientProfile profile, {
+    Object? source, {
     DateTime? currentDate,
   }) {
     if (!hasValidPregnancyEstimate(
-      profile,
+      source,
       currentDate: currentDate,
     )) {
       return null;
     }
 
     return PregnancyCalculator.trimester(
-      profile.dueDate!,
+      _resolveDueDate(source)!,
       currentDate: currentDate,
     );
   }
@@ -94,18 +130,18 @@ class PregnancyService {
   // ---------------------------------------------
 
   static double progress(
-    PatientProfile profile, {
+    Object? source, {
     DateTime? currentDate,
   }) {
     if (!hasValidPregnancyEstimate(
-      profile,
+      source,
       currentDate: currentDate,
     )) {
       return 0;
     }
 
     return PregnancyCalculator.pregnancyProgress(
-      profile.dueDate!,
+      _resolveDueDate(source)!,
       currentDate: currentDate,
     );
   }
@@ -115,18 +151,18 @@ class PregnancyService {
   // ---------------------------------------------
 
   static int? daysRemaining(
-    PatientProfile profile, {
+    Object? source, {
     DateTime? currentDate,
   }) {
     if (!hasValidPregnancyEstimate(
-      profile,
+      source,
       currentDate: currentDate,
     )) {
       return null;
     }
 
     return PregnancyCalculator.daysUntilDueDate(
-      profile.dueDate!,
+      _resolveDueDate(source)!,
       currentDate: currentDate,
     );
   }
@@ -136,18 +172,18 @@ class PregnancyService {
   // ---------------------------------------------
 
   static String gestationalAgeLabel(
-    PatientProfile profile, {
+    Object? source, {
     DateTime? currentDate,
   }) {
     if (!hasValidPregnancyEstimate(
-      profile,
+      source,
       currentDate: currentDate,
     )) {
       return 'Pregnancy estimate unavailable';
     }
 
     return PregnancyCalculator.formattedGestationalAge(
-      profile.dueDate!,
+      _resolveDueDate(source)!,
       currentDate: currentDate,
     );
   }
@@ -160,10 +196,13 @@ class PregnancyService {
     switch (trimester) {
       case 1:
         return 'First trimester';
+
       case 2:
         return 'Second trimester';
+
       case 3:
         return 'Third trimester';
+
       default:
         return 'Not available';
     }
@@ -174,11 +213,11 @@ class PregnancyService {
   // ---------------------------------------------
 
   static PregnancyWeek? currentWeekInformation(
-    PatientProfile profile, {
+    Object? source, {
     DateTime? currentDate,
   }) {
     final week = currentWeek(
-      profile,
+      source,
       currentDate: currentDate,
     );
 
@@ -192,11 +231,11 @@ class PregnancyService {
   // ---------------------------------------------
 
   static String countdownLabel(
-    PatientProfile profile, {
+    Object? source, {
     DateTime? currentDate,
   }) {
     final days = daysRemaining(
-      profile,
+      source,
       currentDate: currentDate,
     );
 
@@ -217,5 +256,84 @@ class PregnancyService {
     }
 
     return '$days $dayLabel until estimated due date';
+  }
+
+  // ---------------------------------------------
+  // Pregnancy display name
+  // ---------------------------------------------
+
+  static String pregnancyDisplayName(
+    PregnancyProfile? pregnancy,
+  ) {
+    return pregnancy?.displayName ?? 'My Pregnancy Journey';
+  }
+
+  // ---------------------------------------------
+  // Baby display name
+  //
+  // Supports singleton pregnancies, multiple
+  // babies, and unknown expected baby counts.
+  // ---------------------------------------------
+
+  static String babyDisplayName(Object? source) {
+    if (source is PregnancyProfile) {
+      final babies = source.activeBabies;
+
+      if (source.isMultiplePregnancy || babies.length > 1) {
+        return 'Your babies';
+      }
+
+      if (babies.length == 1 && source.expectedBabyCount == 1) {
+        return babies.first.hasNickname
+            ? babies.first.displayName
+            : 'Your baby';
+      }
+
+      if (source.expectedBabyCount == 1) {
+        return 'Your baby';
+      }
+
+      return 'Your pregnancy';
+    }
+
+    if (source is PatientProfile) {
+      final nickname = source.babyNickname.trim();
+
+      return nickname.isEmpty ? 'Your baby' : nickname;
+    }
+
+    return 'Your pregnancy';
+  }
+
+  // ---------------------------------------------
+  // Expected baby count
+  //
+  // Null means the expected number is unknown.
+  // ---------------------------------------------
+
+  static int? expectedBabyCount(
+    PregnancyProfile? pregnancy,
+  ) {
+    return pregnancy?.expectedBabyCount;
+  }
+
+  // ---------------------------------------------
+  // Multiple pregnancy
+  // ---------------------------------------------
+
+  static bool isMultiplePregnancy(
+    PregnancyProfile? pregnancy,
+  ) {
+    return pregnancy?.isMultiplePregnancy ?? false;
+  }
+
+  // ---------------------------------------------
+  // Pregnancy plurality label
+  // ---------------------------------------------
+
+  static String pluralityLabel(
+    PregnancyProfile? pregnancy,
+  ) {
+    return pregnancy?.pluralityLabel ?? 'Not specified';
   }
 }

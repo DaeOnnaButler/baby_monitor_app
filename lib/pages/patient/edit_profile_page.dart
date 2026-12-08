@@ -6,10 +6,12 @@ import '../../services/profile_storage_service.dart';
 
 class EditProfilePage extends StatefulWidget {
   final PatientProfile profile;
+  final bool personalInformationOnly;
 
   const EditProfilePage({
     super.key,
     required this.profile,
+    this.personalInformationOnly = false,
   });
 
   @override
@@ -179,11 +181,22 @@ class _EditProfilePageState extends State<EditProfilePage> {
       email: _emailController.text.trim(),
       phone: _phoneController.text.trim(),
       healthcareProvider: _providerController.text.trim(),
-      babyNickname: _babyNicknameController.text.trim(),
+
+      // Preserve legacy pregnancy information when
+      // editing personal information only.
+
+      babyNickname: widget.personalInformationOnly
+          ? widget.profile.babyNickname
+          : _babyNicknameController.text.trim(),
+
       dateOfBirth: _dateOfBirth,
-      dueDate: _dueDate,
+
+      dueDate:
+          widget.personalInformationOnly ? widget.profile.dueDate : _dueDate,
+
       clearDateOfBirth: _dateOfBirth == null,
-      clearDueDate: _dueDate == null,
+
+      clearDueDate: !widget.personalInformationOnly && _dueDate == null,
     );
 
     try {
@@ -241,7 +254,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
       canPop: !_isSaving,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Edit Profile'),
+          title: Text(
+            widget.personalInformationOnly
+                ? 'Edit Personal Profile'
+                : 'Edit Profile',
+          ),
         ),
         body: SafeArea(
           child: Form(
@@ -253,29 +270,43 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   'Make SoundScope yours',
                   style: theme.textTheme.headlineSmall,
                 ),
+
                 const SizedBox(height: 8),
+
                 Text(
                   'Add or update your information below. '
                   'All fields are optional.',
                   style: theme.textTheme.bodyMedium,
                 ),
+
                 const SizedBox(height: 24),
+
+                // ---------------------------------
+                // Personal information
+                // ---------------------------------
+
                 _buildSectionTitle(
                   'Personal information',
                 ),
+
                 const SizedBox(height: 12),
+
                 _buildTextField(
                   controller: _nameController,
                   label: 'Full name',
                   icon: Icons.person_outline,
                 ),
+
                 const SizedBox(height: 16),
+
                 _buildTextField(
                   controller: _preferredNameController,
                   label: 'Preferred name',
                   icon: Icons.badge_outlined,
                 ),
+
                 const SizedBox(height: 16),
+
                 _buildDateField(
                   label: 'Date of birth',
                   date: _dateOfBirth,
@@ -287,11 +318,19 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     });
                   },
                 ),
+
                 const SizedBox(height: 28),
+
+                // ---------------------------------
+                // Contact information
+                // ---------------------------------
+
                 _buildSectionTitle(
                   'Contact information',
                 ),
+
                 const SizedBox(height: 12),
+
                 _buildTextField(
                   controller: _emailController,
                   label: 'Contact email',
@@ -299,48 +338,76 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   keyboardType: TextInputType.emailAddress,
                   validator: _validateEmail,
                 ),
+
                 const SizedBox(height: 16),
+
                 _buildTextField(
                   controller: _phoneController,
                   label: 'Phone number',
                   icon: Icons.phone_outlined,
                   keyboardType: TextInputType.phone,
                 ),
+
                 const SizedBox(height: 28),
+
+                // ---------------------------------
+                // Legacy pregnancy information
+                // Only visible in full editing mode
+                // ---------------------------------
+
+                if (!widget.personalInformationOnly) ...[
+                  _buildSectionTitle(
+                    'Pregnancy information',
+                  ),
+                  const SizedBox(height: 12),
+                  _buildDateField(
+                    label: 'Estimated due date',
+                    date: _dueDate,
+                    icon: Icons.calendar_today_outlined,
+                    onTap: _selectDueDate,
+                    onClear: () {
+                      setState(() {
+                        _dueDate = null;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Use the estimated due date provided '
+                    'by your healthcare professional.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 16),
+                  _buildTextField(
+                    controller: _babyNicknameController,
+                    label: 'Baby nickname',
+                    icon: Icons.favorite_border,
+                  ),
+                  const SizedBox(height: 28),
+                ],
+
+                // ---------------------------------
+                // Healthcare information
+                // ---------------------------------
+
                 _buildSectionTitle(
-                  'Pregnancy information',
+                  'Healthcare information',
                 ),
+
                 const SizedBox(height: 12),
-                _buildDateField(
-                  label: 'Estimated due date',
-                  date: _dueDate,
-                  icon: Icons.calendar_today_outlined,
-                  onTap: _selectDueDate,
-                  onClear: () {
-                    setState(() {
-                      _dueDate = null;
-                    });
-                  },
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Use the estimated due date provided '
-                  'by your healthcare professional.',
-                  style: theme.textTheme.bodySmall,
-                ),
-                const SizedBox(height: 16),
-                _buildTextField(
-                  controller: _babyNicknameController,
-                  label: 'Baby nickname',
-                  icon: Icons.favorite_border,
-                ),
-                const SizedBox(height: 16),
+
                 _buildTextField(
                   controller: _providerController,
                   label: 'Healthcare provider',
                   icon: Icons.local_hospital_outlined,
                 ),
+
                 const SizedBox(height: 24),
+
+                // ---------------------------------
+                // Privacy information
+                // ---------------------------------
+
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -364,7 +431,13 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     ),
                   ),
                 ),
+
                 const SizedBox(height: 24),
+
+                // ---------------------------------
+                // Save and cancel buttons
+                // ---------------------------------
+
                 FilledButton.icon(
                   onPressed: _isSaving ? null : _saveProfile,
                   icon: _isSaving
@@ -380,7 +453,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     _isSaving ? 'Saving...' : 'Save changes',
                   ),
                 ),
+
                 const SizedBox(height: 12),
+
                 OutlinedButton(
                   onPressed: _isSaving
                       ? null
@@ -389,6 +464,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                         },
                   child: const Text('Cancel'),
                 ),
+
                 const SizedBox(height: 20),
               ],
             ),

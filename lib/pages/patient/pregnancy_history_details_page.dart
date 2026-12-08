@@ -1,0 +1,347 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../../models/pregnancy_profile.dart';
+import '../../models/pregnancy_status.dart';
+import '../../models/pregnancy_storage_state.dart';
+import '../../services/pregnancy_storage_service.dart';
+
+class PregnancyHistoryDetailsPage extends StatelessWidget {
+  final String pregnancyId;
+
+  const PregnancyHistoryDetailsPage({
+    super.key,
+    required this.pregnancyId,
+  });
+
+  String _formatDate(DateTime? date) {
+    if (date == null) return 'Not provided';
+
+    return DateFormat('MMMM d, yyyy').format(date);
+  }
+
+  Widget _sectionTitle(
+    BuildContext context,
+    String title,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(
+        top: 24,
+        bottom: 12,
+      ),
+      child: Text(
+        title,
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+    );
+  }
+
+  Widget _informationTile({
+    required IconData icon,
+    required String title,
+    required String value,
+  }) {
+    return ListTile(
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Text(value),
+    );
+  }
+
+  Widget _buildHeader(
+    BuildContext context,
+    PregnancyProfile pregnancy,
+  ) {
+    final theme = Theme.of(context);
+
+    return Card(
+      color: theme.colorScheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            CircleAvatar(
+              radius: 36,
+              backgroundColor: theme.colorScheme.surface,
+              child: Icon(
+                Icons.favorite_border,
+                size: 36,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              pregnancy.displayName,
+              style: theme.textTheme.headlineSmall,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Chip(
+              avatar: const Icon(
+                Icons.history,
+                size: 18,
+              ),
+              label: Text(pregnancy.status.label),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'A part of your personal journey, '
+              'preserved for whenever you wish '
+              'to revisit it.',
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPregnancyInformation(
+    BuildContext context,
+    PregnancyProfile pregnancy,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionTitle(
+          context,
+          'Pregnancy Information',
+        ),
+        Card(
+          child: Column(
+            children: [
+              _informationTile(
+                icon: Icons.calendar_today_outlined,
+                title: 'Estimated due date',
+                value: _formatDate(pregnancy.dueDate),
+              ),
+              const Divider(height: 1),
+              _informationTile(
+                icon: Icons.family_restroom,
+                title: 'Expected number of babies',
+                value: pregnancy.pluralityLabel,
+              ),
+              const Divider(height: 1),
+              _informationTile(
+                icon: Icons.history,
+                title: 'Pregnancy status',
+                value: pregnancy.status.label,
+              ),
+              if (pregnancy.endedAt != null) ...[
+                const Divider(height: 1),
+                _informationTile(
+                  icon: Icons.event_available_outlined,
+                  title: 'Recorded end date',
+                  value: _formatDate(pregnancy.endedAt),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBabyProfiles(
+    BuildContext context,
+    PregnancyProfile pregnancy,
+  ) {
+    final theme = Theme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionTitle(context, 'Baby Profiles'),
+        if (pregnancy.babies.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: Text(
+                'No individual baby profiles were '
+                'saved for this pregnancy.',
+              ),
+            ),
+          ),
+        for (final baby in pregnancy.babies)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: ListTile(
+                leading: CircleAvatar(
+                  radius: 26,
+                  backgroundColor: theme.colorScheme.primaryContainer,
+                  child: Icon(
+                    Icons.favorite_border,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+                title: Text(baby.displayName),
+                subtitle: Text(
+                  baby.hasNickname ? baby.label : 'No nickname added',
+                ),
+                trailing: baby.isArchived
+                    ? const Chip(
+                        label: Text('Archived'),
+                      )
+                    : null,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildMemories(
+    BuildContext context,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionTitle(context, 'Memories'),
+        const Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: Icon(Icons.graphic_eq),
+                title: Text('Audio memories'),
+                subtitle: Text(
+                  'Pregnancy-specific audio collections '
+                  'are planned for a future update.',
+                ),
+              ),
+              Divider(height: 1),
+              ListTile(
+                leading: Icon(Icons.auto_stories_outlined),
+                title: Text('Journal entries'),
+                subtitle: Text(
+                  'Planned for a future update',
+                ),
+              ),
+              Divider(height: 1),
+              ListTile(
+                leading: Icon(Icons.collections_outlined),
+                title: Text('Weekly keepsakes'),
+                subtitle: Text(
+                  'Planned for a future update',
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.all(12),
+          child: Text(
+            'Your existing audio recordings remain '
+            'available in My Memories. They have not '
+            'yet been assigned to individual pregnancies.',
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildContent(
+    BuildContext context,
+    PregnancyProfile pregnancy,
+  ) {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        _buildHeader(context, pregnancy),
+        _buildPregnancyInformation(
+          context,
+          pregnancy,
+        ),
+        _buildBabyProfiles(
+          context,
+          pregnancy,
+        ),
+        _buildMemories(context),
+        const SizedBox(height: 24),
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.favorite_border),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Every journey is personal. '
+                    'You can revisit this information '
+                    'whenever you feel comfortable. '
+                    'There is no expectation to '
+                    'document every experience.',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              'Development prototype: this information '
+              'is stored locally. Secure accounts and '
+              'research data protection are not '
+              'implemented yet. Use fictional '
+              'information only.',
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final storage = PregnancyStorageService();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Pregnancy History'),
+      ),
+      body: SafeArea(
+        child: ValueListenableBuilder<PregnancyStorageState>(
+          valueListenable: storage.stateNotifier,
+          builder: (context, state, child) {
+            if (!state.isLoaded) {
+              return const Center(
+                child: Text(
+                  'Pregnancy information is unavailable.',
+                ),
+              );
+            }
+
+            final pregnancy = state.getPregnancyById(
+              pregnancyId,
+            );
+
+            if (pregnancy == null || !pregnancy.isHistorical) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'This historical pregnancy '
+                    'could not be found.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              );
+            }
+
+            return _buildContent(
+              context,
+              pregnancy,
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

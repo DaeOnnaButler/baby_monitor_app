@@ -1,24 +1,50 @@
 import 'package:flutter/material.dart';
 
 import '../models/patient_profile.dart';
+import '../models/pregnancy_profile.dart';
 import '../models/pregnancy_preferences.dart';
+import '../models/pregnancy_status.dart';
 import '../services/pregnancy_service.dart';
 
 class PregnancyProgressCard extends StatelessWidget {
-  final PatientProfile profile;
+  // Legacy profile support during migration.
+  final PatientProfile? profile;
+
+  // New pregnancy architecture.
+  final PregnancyProfile? pregnancy;
+
   final PregnancyPreferences preferences;
+
   final VoidCallback? onOpenTracker;
   final VoidCallback? onEditProfile;
   final VoidCallback? onOpenPreferences;
+  final VoidCallback? onManagePregnancy;
 
   const PregnancyProgressCard({
     super.key,
-    required this.profile,
+    this.profile,
+    this.pregnancy,
     required this.preferences,
     this.onOpenTracker,
     this.onEditProfile,
     this.onOpenPreferences,
-  });
+    this.onManagePregnancy,
+  }) : assert(profile == null || pregnancy == null);
+
+  // ---------------------------------------------
+  // Resolve pregnancy information
+  // ---------------------------------------------
+
+  Object? get _pregnancySource => pregnancy ?? profile;
+
+  bool get _hasDueDate => pregnancy?.hasDueDate ?? profile?.hasDueDate ?? false;
+
+  PregnancyPreferences get _effectivePreferences =>
+      preferences.effectiveFor(pregnancy);
+
+  // ---------------------------------------------
+  // Main card
+  // ---------------------------------------------
 
   @override
   Widget build(BuildContext context) {
@@ -26,54 +52,85 @@ class PregnancyProgressCard extends StatelessWidget {
       return _buildPausedCard(context);
     }
 
-    if (!preferences.displayPregnancyProgress &&
-        !preferences.displaySizeComparisons) {
+    if (pregnancy?.status == PregnancyStatus.paused) {
+      return _buildLifecyclePausedCard(context);
+    }
+
+    if (pregnancy?.isHistorical == true) {
+      return _buildNoPregnancyCard(context);
+    }
+
+    if (_pregnancySource == null) {
+      return _buildNoPregnancyCard(context);
+    }
+
+    final effectivePreferences = _effectivePreferences;
+
+    if (!effectivePreferences.displayPregnancyProgress &&
+        !effectivePreferences.displaySizeComparisons &&
+        !effectivePreferences.displayDevelopmentInformation) {
       return _buildHiddenCard(context);
     }
 
-    if (!profile.hasDueDate) {
+    if (!_hasDueDate) {
       return _buildMissingDueDateCard(context);
     }
 
-    if (!PregnancyService.hasValidPregnancyEstimate(profile)) {
+    if (!PregnancyService.hasValidPregnancyEstimate(
+      _pregnancySource,
+    )) {
       return _buildUnavailableCard(context);
     }
 
-    return _buildProgressCard(context);
+    return _buildProgressCard(
+      context,
+      effectivePreferences,
+    );
   }
 
   // ---------------------------------------------
   // Main pregnancy progress card
   // ---------------------------------------------
 
-  Widget _buildProgressCard(BuildContext context) {
+  Widget _buildProgressCard(
+    BuildContext context,
+    PregnancyPreferences effectivePreferences,
+  ) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
     final currentDate = DateTime.now();
 
     final week = PregnancyService.currentWeekInformation(
-      profile,
+      _pregnancySource,
       currentDate: currentDate,
     );
 
     final progress = PregnancyService.progress(
-      profile,
+      _pregnancySource,
       currentDate: currentDate,
     );
 
     final trimester = PregnancyService.trimester(
-      profile,
+      _pregnancySource,
       currentDate: currentDate,
     );
 
-    final showProgress = preferences.displayPregnancyProgress;
+    final showProgress = effectivePreferences.displayPregnancyProgress;
 
-    final showComparison = preferences.displaySizeComparisons &&
+    final showComparison = effectivePreferences.displaySizeComparisons &&
         week != null &&
         week.week >= 4 &&
         week.week <= 40 &&
         week.sizeComparison != 'Not available';
+
+    final showDevelopment = effectivePreferences.displayDevelopmentInformation;
+
+    final isMultiplePregnancy = pregnancy?.isMultiplePregnancy ?? false;
+
+    final babyName = PregnancyService.babyDisplayName(
+      _pregnancySource,
+    );
 
     return Card(
       color: colors.primaryContainer,
@@ -82,6 +139,10 @@ class PregnancyProgressCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // ---------------------------------
+            // Card header
+            // ---------------------------------
+
             Row(
               children: [
                 Icon(
@@ -91,7 +152,7 @@ class PregnancyProgressCard extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'My Pregnancy Journey',
+                    pregnancy?.displayName ?? 'My Pregnancy Journey',
                     style: theme.textTheme.titleLarge,
                   ),
                 ),
@@ -103,6 +164,11 @@ class PregnancyProgressCard extends StatelessWidget {
                   ),
               ],
             ),
+
+            // ---------------------------------
+            // Pregnancy progress
+            // ---------------------------------
+
             if (showProgress) ...[
               const SizedBox(height: 16),
               Text(
@@ -114,12 +180,17 @@ class PregnancyProgressCard extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 PregnancyService.gestationalAgeLabel(
-                  profile,
+                  _pregnancySource,
                   currentDate: currentDate,
                 ),
                 style: theme.textTheme.headlineMedium,
               ),
             ],
+
+            // ---------------------------------
+            // Weekly educational size comparison
+            // ---------------------------------
+
             if (showComparison) ...[
               const SizedBox(height: 24),
               Center(
@@ -133,9 +204,7 @@ class PregnancyProgressCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      profile.babyNickname.trim().isEmpty
-                          ? 'Your little one'
-                          : profile.babyDisplayName,
+                      babyName,
                       style: theme.textTheme.titleLarge,
                       textAlign: TextAlign.center,
                     ),
@@ -148,9 +217,17 @@ class PregnancyProgressCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'Just a little comparison, not a '
-                      'measurement. Every baby grows and '
-                      'develops at their own pace.',
+                      isMultiplePregnancy
+                          ? 'This is a general educational '
+                              'comparison for this stage of '
+                              'pregnancy, not a measurement '
+                              'of either or any individual '
+                              'baby. Each baby may grow '
+                              'differently.'
+                          : 'Just a little comparison, '
+                              'not a measurement. Every '
+                              'baby grows and develops '
+                              'at their own pace.',
                       style: theme.textTheme.bodySmall,
                       textAlign: TextAlign.center,
                     ),
@@ -158,6 +235,24 @@ class PregnancyProgressCard extends StatelessWidget {
                 ),
               ),
             ],
+
+            // ---------------------------------
+            // Comparison unavailable
+            // ---------------------------------
+
+            if (effectivePreferences.displaySizeComparisons &&
+                !showComparison) ...[
+              const SizedBox(height: 16),
+              const Text(
+                'A weekly size comparison is not '
+                'available for this stage.',
+              ),
+            ],
+
+            // ---------------------------------
+            // Progress bar and countdown
+            // ---------------------------------
+
             if (showProgress) ...[
               const SizedBox(height: 24),
               ClipRRect(
@@ -174,7 +269,7 @@ class PregnancyProgressCard extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 PregnancyService.countdownLabel(
-                  profile,
+                  _pregnancySource,
                   currentDate: currentDate,
                 ),
                 style: theme.textTheme.bodyMedium,
@@ -185,6 +280,36 @@ class PregnancyProgressCard extends StatelessWidget {
                 style: theme.textTheme.bodySmall,
               ),
             ],
+
+            // ---------------------------------
+            // Development-only display mode
+            // ---------------------------------
+
+            if (showDevelopment && !showProgress && !showComparison) ...[
+              const SizedBox(height: 16),
+              const Text(
+                'Explore general pregnancy development '
+                'and wellness information at your own pace.',
+              ),
+            ],
+
+            // ---------------------------------
+            // Educational disclaimer
+            // ---------------------------------
+
+            const SizedBox(height: 16),
+
+            Text(
+              'Pregnancy estimates and comparisons '
+              'are educational and are not a measure '
+              'of fetal health or development.',
+              style: theme.textTheme.bodySmall,
+            ),
+
+            // ---------------------------------
+            // Open pregnancy tracker
+            // ---------------------------------
+
             if (onOpenTracker != null) ...[
               const SizedBox(height: 20),
               SizedBox(
@@ -200,6 +325,26 @@ class PregnancyProgressCard extends StatelessWidget {
                 ),
               ),
             ],
+
+            // ---------------------------------
+            // Open pregnancy management
+            // ---------------------------------
+
+            if (onManagePregnancy != null) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: onManagePregnancy,
+                  icon: const Icon(
+                    Icons.settings_outlined,
+                  ),
+                  label: const Text(
+                    'Manage pregnancy',
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -207,7 +352,7 @@ class PregnancyProgressCard extends StatelessWidget {
   }
 
   // ---------------------------------------------
-  // Pregnancy updates paused
+  // Global pregnancy updates paused
   // ---------------------------------------------
 
   Widget _buildPausedCard(BuildContext context) {
@@ -215,11 +360,51 @@ class PregnancyProgressCard extends StatelessWidget {
       context,
       icon: Icons.pause_circle_outline,
       title: 'Your space, your pace',
-      message: 'Pregnancy updates are currently paused. '
-          'You can change your preferences whenever '
-          'you feel ready.',
+      message: 'Pregnancy updates are currently paused '
+          'in your preferences. You can change '
+          'these settings whenever you feel ready.',
       buttonLabel: 'Manage preferences',
       onPressed: onOpenPreferences,
+    );
+  }
+
+  // ---------------------------------------------
+  // Individual pregnancy lifecycle paused
+  // ---------------------------------------------
+
+  Widget _buildLifecyclePausedCard(
+    BuildContext context,
+  ) {
+    return _buildMessageCard(
+      context,
+      icon: Icons.pause_circle_outline,
+      title: 'Your space, your pace',
+      message: 'Updates for your current pregnancy '
+          'are paused. Your pregnancy information '
+          'and existing memories are preserved. '
+          'You can resume whenever you feel ready.',
+      buttonLabel: 'Manage pregnancy',
+      onPressed: onManagePregnancy,
+    );
+  }
+
+  // ---------------------------------------------
+  // No current pregnancy
+  // ---------------------------------------------
+
+  Widget _buildNoPregnancyCard(
+    BuildContext context,
+  ) {
+    return _buildMessageCard(
+      context,
+      icon: Icons.favorite_border,
+      title: 'Your wellness journey',
+      message: 'SoundScope is here for your journey, '
+          'at your own pace. You can manage your '
+          'pregnancy information whenever you '
+          'feel ready.',
+      buttonLabel: 'Manage pregnancy',
+      onPressed: onManagePregnancy,
     );
   }
 
@@ -232,15 +417,15 @@ class PregnancyProgressCard extends StatelessWidget {
       context,
       icon: Icons.favorite_border,
       title: 'Your wellness journey',
-      message: 'Your pregnancy overview is hidden based '
-          'on your current preferences.',
+      message: 'Your pregnancy overview is hidden '
+          'based on your current preferences.',
       buttonLabel: 'Manage preferences',
       onPressed: onOpenPreferences,
     );
   }
 
   // ---------------------------------------------
-  // No estimated due date
+  // Missing estimated due date
   // ---------------------------------------------
 
   Widget _buildMissingDueDateCard(
@@ -250,11 +435,13 @@ class PregnancyProgressCard extends StatelessWidget {
       context,
       icon: Icons.calendar_month_outlined,
       title: 'Personalize your journey',
-      message: 'If you would like to see pregnancy updates, '
-          'you can add your estimated due date '
-          'to your profile.',
-      buttonLabel: 'Update profile',
-      onPressed: onEditProfile,
+      message: 'If you would like to see pregnancy '
+          'updates, you can add the estimated '
+          'due date provided by your healthcare '
+          'professional.',
+      buttonLabel:
+          onManagePregnancy != null ? 'Manage pregnancy' : 'Update profile',
+      onPressed: onManagePregnancy ?? onEditProfile,
     );
   }
 
@@ -269,12 +456,13 @@ class PregnancyProgressCard extends StatelessWidget {
       context,
       icon: Icons.info_outline,
       title: 'Pregnancy overview unavailable',
-      message: 'A current pregnancy estimate cannot be '
-          'displayed using your saved due date. '
-          'You can review your profile or change '
-          'your pregnancy preferences.',
-      buttonLabel: 'Review profile',
-      onPressed: onEditProfile,
+      message: 'A current pregnancy estimate cannot '
+          'be displayed using your saved due date. '
+          'You can review your pregnancy information '
+          'or change your display preferences.',
+      buttonLabel:
+          onManagePregnancy != null ? 'Manage pregnancy' : 'Review profile',
+      onPressed: onManagePregnancy ?? onEditProfile,
     );
   }
 

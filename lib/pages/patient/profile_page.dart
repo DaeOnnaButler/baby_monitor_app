@@ -3,13 +3,20 @@ import 'package:intl/intl.dart';
 
 import '../../models/patient_profile.dart';
 import '../../models/pregnancy_preferences.dart';
+import '../../models/pregnancy_profile.dart';
+import '../../models/pregnancy_storage_state.dart';
+
 import '../../services/profile_storage_service.dart';
 import '../../services/pregnancy_preferences_service.dart';
+import '../../services/pregnancy_storage_service.dart';
+
 import '../../widgets/pregnancy_progress_card.dart';
 
 import '../settings/pregnancy_preferences_page.dart';
+
 import 'edit_profile_page.dart';
 import 'pregnancy_tracker_page.dart';
+import 'pregnancy_management_page.dart';
 import 'saved_recordings_page.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -24,19 +31,28 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
   final _preferencesService = PregnancyPreferencesService();
 
+  final _pregnancyService = PregnancyStorageService();
+
   bool _isLoading = true;
   bool _hasError = false;
+
+  // ---------------------------------------------
+  // Initialization
+  // ---------------------------------------------
 
   @override
   void initState() {
     super.initState();
+
     WidgetsBinding.instance.addObserver(this);
+
     _loadProfile();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+
     super.dispose();
   }
 
@@ -50,12 +66,14 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   }
 
   // ---------------------------------------------
-  // Load profile and preferences
+  // Load saved information
   // ---------------------------------------------
 
   Future<void> _loadProfile({
     bool forceReload = false,
   }) async {
+    if (!mounted) return;
+
     setState(() {
       _isLoading = true;
       _hasError = false;
@@ -67,6 +85,10 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       );
 
       await _preferencesService.loadPreferences(
+        forceReload: forceReload,
+      );
+
+      await _pregnancyService.loadPregnancies(
         forceReload: forceReload,
       );
     } catch (_) {
@@ -85,7 +107,7 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   }
 
   // ---------------------------------------------
-  // Edit profile
+  // Edit personal profile
   // ---------------------------------------------
 
   Future<void> _editProfile() async {
@@ -93,6 +115,7 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       MaterialPageRoute(
         builder: (context) => EditProfilePage(
           profile: _storageService.currentProfile,
+          personalInformationOnly: _pregnancyService.legacyMigrationCompleted,
         ),
       ),
     );
@@ -107,6 +130,26 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
           ),
         ),
       );
+    }
+  }
+
+  // ---------------------------------------------
+  // Pregnancy management
+  // ---------------------------------------------
+
+  Future<void> _openPregnancyManagement() async {
+    if (!_pregnancyService.legacyMigrationCompleted) {
+      return;
+    }
+
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => const PregnancyManagementPage(),
+      ),
+    );
+
+    if (mounted) {
+      setState(() {});
     }
   }
 
@@ -155,20 +198,40 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   }
 
   // ---------------------------------------------
-  // Clear local profile
+  // Clear personal profile
   // ---------------------------------------------
 
   Future<void> _clearProfile() async {
+    // Prevent deletion of legacy pregnancy information
+    // before it has been safely migrated.
+
+    if (!_pregnancyService.legacyMigrationCompleted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Profile clearing is temporarily unavailable '
+            'while pregnancy storage is being upgraded.',
+          ),
+        ),
+      );
+
+      return;
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text(
-          'Clear profile information?',
+          'Clear personal profile information?',
         ),
         content: const Text(
-          'This will remove the profile information '
-          'saved on this device. Your audio memories '
-          'and pregnancy preferences will not be deleted.',
+          'This will remove your personal profile '
+          'information saved on this device.\n\n'
+          'Your current pregnancy, previous pregnancies, '
+          'baby profiles, pregnancy preferences and '
+          'saved audio memories will not be deleted.\n\n'
+          'This action does not delete your entire '
+          'SoundScope history.',
         ),
         actions: [
           TextButton(
@@ -181,7 +244,9 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
             onPressed: () {
               Navigator.pop(dialogContext, true);
             },
-            child: const Text('Clear profile'),
+            child: const Text(
+              'Clear personal profile',
+            ),
           ),
         ],
       ),
@@ -201,7 +266,9 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Profile information cleared.',
+            'Personal profile information cleared. '
+            'Your pregnancy history and memories '
+            'have been preserved.',
           ),
         ),
       );
@@ -253,7 +320,9 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
           IconButton(
             tooltip: 'Edit profile',
             onPressed: _isLoading || _hasError ? null : _editProfile,
-            icon: const Icon(Icons.edit_outlined),
+            icon: const Icon(
+              Icons.edit_outlined,
+            ),
           ),
         ],
       ),
@@ -270,10 +339,30 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
                       return ValueListenableBuilder<PregnancyPreferences>(
                         valueListenable:
                             _preferencesService.preferencesNotifier,
-                        builder: (context, preferences, child) {
-                          return _buildProfile(
-                            profile,
-                            preferences,
+                        builder: (
+                          context,
+                          preferences,
+                          child,
+                        ) {
+                          return ValueListenableBuilder<PregnancyStorageState>(
+                            valueListenable: _pregnancyService.stateNotifier,
+                            builder: (
+                              context,
+                              pregnancyState,
+                              child,
+                            ) {
+                              if (!pregnancyState.isLoaded) {
+                                return const Center(
+                                  child: CircularProgressIndicator(),
+                                );
+                              }
+
+                              return _buildProfile(
+                                profile,
+                                preferences,
+                                pregnancyState,
+                              );
+                            },
                           );
                         },
                       );
@@ -290,9 +379,21 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   Widget _buildProfile(
     PatientProfile profile,
     PregnancyPreferences preferences,
+    PregnancyStorageState pregnancyState,
   ) {
-    final showPregnancyDetails = !preferences.pausePregnancyUpdates &&
-        preferences.displayPregnancyProgress;
+    final migrationCompleted = pregnancyState.legacyMigrationCompleted;
+
+    final currentPregnancy = pregnancyState.currentPregnancy;
+
+    final effectivePreferences = migrationCompleted
+        ? preferences.effectiveFor(currentPregnancy)
+        : preferences;
+
+    final showPregnancyDetails =
+        effectivePreferences.displayPregnancyProgress &&
+            (migrationCompleted
+                ? currentPregnancy?.allowsPregnancyUpdates == true
+                : profile.hasDueDate);
 
     return RefreshIndicator(
       onRefresh: () => _loadProfile(
@@ -303,36 +404,83 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         padding: const EdgeInsets.all(20),
         children: [
           _buildProfileHeader(profile),
+
           const SizedBox(height: 24),
+
           FilledButton.icon(
             onPressed: _editProfile,
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('Edit Profile'),
+            icon: const Icon(
+              Icons.edit_outlined,
+            ),
+            label: Text(
+              migrationCompleted ? 'Edit Personal Profile' : 'Edit Profile',
+            ),
           ),
+
           const SizedBox(height: 24),
+
+          // ---------------------------------
+          // Pregnancy overview
+          // ---------------------------------
+
           PregnancyProgressCard(
-            profile: profile,
+            profile: migrationCompleted ? null : profile,
+            pregnancy: migrationCompleted ? currentPregnancy : null,
             preferences: preferences,
             onOpenTracker: _openPregnancyTracker,
-            onEditProfile: _editProfile,
+            onEditProfile: migrationCompleted ? null : _editProfile,
             onOpenPreferences: _openPregnancyPreferences,
+            onManagePregnancy:
+                migrationCompleted ? _openPregnancyManagement : null,
           ),
+
+          // ---------------------------------
+          // Pregnancy details
+          // ---------------------------------
+
           if (showPregnancyDetails) ...[
             const SizedBox(height: 16),
-            _buildPregnancyDetails(profile),
+            if (migrationCompleted && currentPregnancy != null)
+              _buildPregnancyDetails(
+                currentPregnancy,
+              )
+            else if (!migrationCompleted)
+              _buildLegacyPregnancyDetails(
+                profile,
+              ),
           ],
+
           const SizedBox(height: 20),
-          _buildJourneyCard(profile, preferences),
+
+          _buildJourneyCard(
+            profile,
+            preferences,
+            pregnancyState,
+          ),
+
           const SizedBox(height: 20),
+
           _buildPersonalCard(profile),
+
           const SizedBox(height: 20),
+
           _buildContactCard(profile),
+
           const SizedBox(height: 20),
+
           _buildHealthcareCard(profile),
+
           const SizedBox(height: 20),
-          _buildSettingsCard(preferences),
+
+          _buildSettingsCard(
+            preferences,
+            migrationCompleted,
+          ),
+
           const SizedBox(height: 20),
+
           _buildPrivacyCard(),
+
           const SizedBox(height: 24),
         ],
       ),
@@ -347,6 +495,13 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
     PatientProfile profile,
   ) {
     final theme = Theme.of(context);
+
+    final hasPersonalInformation = profile.name.trim().isNotEmpty ||
+        profile.preferredName.trim().isNotEmpty ||
+        profile.email.trim().isNotEmpty ||
+        profile.phone.trim().isNotEmpty ||
+        profile.healthcareProvider.trim().isNotEmpty ||
+        profile.dateOfBirth != null;
 
     return Column(
       children: [
@@ -367,9 +522,10 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         ),
         const SizedBox(height: 6),
         Text(
-          profile.hasProfileInformation
+          hasPersonalInformation
               ? 'Your SoundScope journey'
-              : 'Complete your profile to get started',
+              : 'Personalize your profile whenever '
+                  'you are ready',
           style: theme.textTheme.bodyMedium,
           textAlign: TextAlign.center,
         ),
@@ -378,10 +534,64 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   }
 
   // ---------------------------------------------
-  // Pregnancy details
+  // New pregnancy details
   // ---------------------------------------------
 
   Widget _buildPregnancyDetails(
+    PregnancyProfile pregnancy,
+  ) {
+    return _buildInformationCard(
+      title: 'Current pregnancy',
+      children: [
+        _buildInfoTile(
+          icon: Icons.favorite_border,
+          label: 'Pregnancy name',
+          value: pregnancy.displayName,
+        ),
+        _buildInfoTile(
+          icon: Icons.calendar_today_outlined,
+          label: 'Estimated due date',
+          value: _formatDate(
+            pregnancy.dueDate,
+          ),
+        ),
+        _buildInfoTile(
+          icon: Icons.child_care_outlined,
+          label: 'Expected baby count',
+          value: pregnancy.pluralityLabel,
+        ),
+        if (pregnancy.activeBabies.isNotEmpty) ...[
+          const Divider(),
+          Text(
+            'My Babies',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          for (final baby in pregnancy.activeBabies)
+            _buildInfoTile(
+              icon: Icons.favorite_border,
+              label: baby.label,
+              value: baby.hasNickname ? baby.displayName : 'No nickname added',
+            ),
+        ],
+        const Divider(),
+        _buildNavigationTile(
+          icon: Icons.edit_outlined,
+          title: 'Manage pregnancy',
+          subtitle: 'Update pregnancy and baby information',
+          onTap: _openPregnancyManagement,
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------
+  // Legacy pregnancy details
+  //
+  // Temporary compatibility before migration.
+  // ---------------------------------------------
+
+  Widget _buildLegacyPregnancyDetails(
     PatientProfile profile,
   ) {
     return _buildInformationCard(
@@ -397,7 +607,9 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         _buildInfoTile(
           icon: Icons.calendar_today_outlined,
           label: 'Estimated due date',
-          value: _formatDate(profile.dueDate),
+          value: _formatDate(
+            profile.dueDate,
+          ),
         ),
       ],
     );
@@ -410,11 +622,25 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   Widget _buildJourneyCard(
     PatientProfile profile,
     PregnancyPreferences preferences,
+    PregnancyStorageState pregnancyState,
   ) {
-    final showTracker = !preferences.pausePregnancyUpdates &&
-        (preferences.displayPregnancyProgress ||
-            preferences.displaySizeComparisons ||
-            preferences.displayDevelopmentInformation);
+    final migrationCompleted = pregnancyState.legacyMigrationCompleted;
+
+    final currentPregnancy = pregnancyState.currentPregnancy;
+
+    final effectivePreferences = migrationCompleted
+        ? preferences.effectiveFor(currentPregnancy)
+        : preferences;
+
+    final hasActivePregnancy = migrationCompleted
+        ? currentPregnancy?.allowsPregnancyUpdates == true
+        : profile.hasDueDate;
+
+    final showTracker = hasActivePregnancy &&
+        !effectivePreferences.pausePregnancyUpdates &&
+        (effectivePreferences.displayPregnancyProgress ||
+            effectivePreferences.displaySizeComparisons ||
+            effectivePreferences.displayDevelopmentInformation);
 
     return _buildInformationCard(
       title: 'My Journey',
@@ -425,6 +651,14 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
             title: 'Pregnancy journey',
             subtitle: 'Explore your pregnancy information',
             onTap: _openPregnancyTracker,
+          ),
+        if (migrationCompleted)
+          _buildNavigationTile(
+            icon: Icons.manage_accounts_outlined,
+            title: 'Manage Pregnancy',
+            subtitle: 'Manage pregnancy information, baby '
+                'profiles and pregnancy history',
+            onTap: _openPregnancyManagement,
           ),
         _buildNavigationTile(
           icon: Icons.graphic_eq,
@@ -466,7 +700,9 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         _buildInfoTile(
           icon: Icons.cake_outlined,
           label: 'Date of birth',
-          value: _formatDate(profile.dateOfBirth),
+          value: _formatDate(
+            profile.dateOfBirth,
+          ),
         ),
       ],
     );
@@ -528,6 +764,7 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
 
   Widget _buildSettingsCard(
     PregnancyPreferences preferences,
+    bool migrationCompleted,
   ) {
     return _buildInformationCard(
       title: 'Settings',
@@ -568,17 +805,24 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         const Divider(),
         ListTile(
           contentPadding: EdgeInsets.zero,
+          enabled: migrationCompleted,
           leading: Icon(
             Icons.delete_outline,
-            color: Theme.of(context).colorScheme.error,
+            color: migrationCompleted
+                ? Theme.of(context).colorScheme.error
+                : Theme.of(context).disabledColor,
           ),
           title: const Text(
-            'Clear local profile',
+            'Clear personal profile',
           ),
-          subtitle: const Text(
-            'Remove saved profile information',
+          subtitle: Text(
+            migrationCompleted
+                ? 'Remove personal information while '
+                    'preserving pregnancies and memories'
+                : 'Temporarily unavailable during '
+                    'the pregnancy storage upgrade',
           ),
-          onTap: _clearProfile,
+          onTap: migrationCompleted ? _clearProfile : null,
         ),
       ],
     );
@@ -599,12 +843,13 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
             SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Development prototype: profile '
-                'information and pregnancy preferences '
-                'are stored locally. Secure accounts '
-                'and research data protection are not '
-                'implemented yet. Use fictional '
-                'information only.',
+                'Development prototype: personal '
+                'information, pregnancy records and '
+                'pregnancy preferences are stored '
+                'locally on this device.\n\n'
+                'Secure accounts and research data '
+                'protection are not implemented yet. '
+                'Use fictional information only.',
               ),
             ),
           ],
@@ -699,7 +944,8 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 16),
             const Text(
-              'Unable to load your profile or preferences.',
+              'Unable to load your profile, '
+              'pregnancy information or preferences.',
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
