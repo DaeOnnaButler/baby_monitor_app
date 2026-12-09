@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../models/audio/audio_metadata.dart';
+import '../core/audio/audio_file_naming.dart';
 import '../models/audio_recording.dart';
 import 'pregnancy_storage_service.dart';
 
@@ -196,7 +197,10 @@ class RecordingStorageService {
       final id = '${DateTime.now().microsecondsSinceEpoch}_'
           '${Random.secure().nextInt(1 << 32)}';
 
-      final fileName = '$id.m4a';
+      final fileName = AudioFileNaming.buildStorageFileName(
+        recordingId: id,
+        sourcePath: sourcePath,
+      );
 
       final recordingName = name.trim().isEmpty
           ? DateFormat(
