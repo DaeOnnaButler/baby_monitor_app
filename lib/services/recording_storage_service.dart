@@ -9,10 +9,12 @@ import '../models/audio/audio_metadata.dart';
 import '../core/audio/audio_file_naming.dart';
 import '../models/audio_recording.dart';
 import 'pregnancy_storage_service.dart';
+import 'audio/audio_integrity_service.dart';
 
 class RecordingStorageService {
   final Directory? _appDirectoryOverride;
   final PregnancyStorageService _pregnancyStorage;
+  final AudioIntegrityService _integrityService = const AudioIntegrityService();
 
   // Shared queue prevents overlapping recording
   // metadata writes within the application isolate.
@@ -208,6 +210,38 @@ class RecordingStorageService {
             ).format(createdAt.toLocal())
           : name.trim();
 
+      final sourceSize = await sourceFile.length();
+
+      final sourceChecksum = await _integrityService.calculateFileChecksum(
+        sourceFile.path,
+      );
+
+      final suppliedChecksum = audioMetadata?.sha256Checksum;
+
+      if (suppliedChecksum != null &&
+          !_integrityService.checksumsMatch(
+            suppliedChecksum,
+            sourceChecksum,
+          )) {
+        throw StateError(
+          'The source audio does not match its supplied checksum.',
+        );
+      }
+
+      final suppliedSize = audioMetadata?.fileSizeBytes;
+
+      if (suppliedSize != null && suppliedSize != sourceSize) {
+        throw StateError(
+          'The source audio does not match its supplied file size.',
+        );
+      }
+
+      final verifiedMetadata = AudioMetadata.fromJson({
+        ...?audioMetadata?.toJson(),
+        'fileSizeBytes': sourceSize,
+        'sha256Checksum': sourceChecksum,
+      });
+
       final recording = AudioRecording(
         id: id,
         name: recordingName,
@@ -216,7 +250,7 @@ class RecordingStorageService {
         duration: duration,
         notes: notes.trim(),
         isFavorite: isFavorite,
-        audioMetadata: audioMetadata,
+        audioMetadata: verifiedMetadata,
         pregnancyId: pregnancyId,
         babyIds: selectedBabyIds,
       );
@@ -229,6 +263,22 @@ class RecordingStorageService {
         await sourceFile.copy(
           destination.path,
         );
+
+        final storedSize = await destination.length();
+
+        final storedChecksum = await _integrityService.calculateFileChecksum(
+          destination.path,
+        );
+
+        if (storedSize != sourceSize ||
+            !_integrityService.checksumsMatch(
+              sourceChecksum,
+              storedChecksum,
+            )) {
+          throw StateError(
+            'The stored audio does not match the original source.',
+          );
+        }
 
         await _writeMetadata(
           directory,
@@ -339,6 +389,46 @@ class RecordingStorageService {
     final directory = await _getRecordingsDirectory();
 
     return '${directory.path}/${recording.fileName}';
+  }
+
+  /// Verifies a saved recording against its stored checksum.
+  ///
+  /// Returns null when a legacy recording has no checksum.
+  /// Returns false when the audio contents have changed.
+  /// Missing files and invalid metadata produce exceptions.
+  Future<bool?> verifyRecordingIntegrity(
+    String recordingId,
+  ) {
+    return _enqueue(() async {
+      final directory = await _getRecordingsDirectory();
+
+      final recording = await _readRecording(
+        directory,
+        recordingId,
+      );
+
+      final checksum = recording.audioMetadata?.sha256Checksum;
+
+      final audioFile = File(
+        '${directory.path}/${recording.fileName}',
+      );
+
+      if (!await audioFile.exists()) {
+        throw FileSystemException(
+          'The stored audio file could not be found.',
+          audioFile.path,
+        );
+      }
+
+      if (checksum == null) {
+        return null;
+      }
+
+      return _integrityService.verifyFileChecksum(
+        filePath: audioFile.path,
+        expectedChecksum: checksum,
+      );
+    });
   }
 
   // Update ordinary recording metadata.

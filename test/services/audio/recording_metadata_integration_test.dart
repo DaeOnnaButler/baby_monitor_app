@@ -31,6 +31,17 @@ void main() {
     80,
   ];
 
+  Map<String, dynamic> expectedVerifiedMetadata(
+    AudioMetadata metadata,
+  ) {
+    return {
+      ...metadata.toJson(),
+      'fileSizeBytes': originalBytes.length,
+      'sha256Checksum': '73f1171adc7e49b09423da2515a1077e3'
+          'cc63e3fabcb9846cac437d044ac57ec',
+    };
+  }
+
   AudioMetadata createMetadata() {
     return AudioMetadata(
       source: AudioSource.synthetic,
@@ -94,11 +105,15 @@ void main() {
   });
 
   group('AudioRecording metadata integration', () {
-    test('supports recordings without technical metadata', () async {
+    test('generates integrity metadata when none is supplied', () async {
       final recording = await saveRecording();
 
-      expect(recording.audioMetadata, isNull);
-      expect(recording.hasAudioMetadata, isFalse);
+      expect(recording.audioMetadata, isNotNull);
+      expect(recording.hasAudioMetadata, isTrue);
+      expect(
+        recording.audioMetadata!.toJson(),
+        expectedVerifiedMetadata(AudioMetadata()),
+      );
     });
 
     test('supports recordings with technical metadata', () async {
@@ -111,7 +126,7 @@ void main() {
       expect(recording.hasAudioMetadata, isTrue);
       expect(
         recording.audioMetadata!.toJson(),
-        metadata.toJson(),
+        expectedVerifiedMetadata(metadata),
       );
     });
 
@@ -126,16 +141,16 @@ void main() {
 
       expect(
         json['audioMetadata'],
-        metadata.toJson(),
+        expectedVerifiedMetadata(metadata),
       );
     });
 
-    test('omits absent metadata from recording JSON', () async {
+    test('includes automatic integrity metadata in recording JSON', () async {
       final recording = await saveRecording();
 
       expect(
         recording.toJson().containsKey('audioMetadata'),
-        isFalse,
+        isTrue,
       );
     });
 
@@ -228,7 +243,7 @@ void main() {
 
       expect(
         json['audioMetadata'],
-        metadata.toJson(),
+        expectedVerifiedMetadata(metadata),
       );
     });
 
@@ -285,7 +300,7 @@ void main() {
       expect(restored.toJson(), original.toJson());
     });
 
-    test('supports mixed legacy and metadata recordings', () async {
+    test('supports recordings with and without supplied metadata', () async {
       final legacy = await saveRecording();
 
       final modern = await saveRecording(
@@ -304,7 +319,11 @@ void main() {
         (recording) => recording.id == modern.id,
       );
 
-      expect(restoredLegacy.hasAudioMetadata, isFalse);
+      expect(restoredLegacy.hasAudioMetadata, isTrue);
+      expect(
+        restoredLegacy.audioMetadata!.toJson(),
+        expectedVerifiedMetadata(AudioMetadata()),
+      );
       expect(restoredModern.hasAudioMetadata, isTrue);
     });
 
@@ -480,7 +499,7 @@ void main() {
 
       expect(
         restored.audioMetadata!.toJson(),
-        metadata.toJson(),
+        expectedVerifiedMetadata(metadata),
       );
     });
 

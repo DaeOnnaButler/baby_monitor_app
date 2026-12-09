@@ -318,13 +318,27 @@ void main() {
       );
     });
 
-    test('does not invent metadata when none is supplied', () async {
+    test('generates integrity metadata without inventing technical properties',
+        () async {
       final source = await createSource('original.wav');
 
       final recording = await saveSource(source);
 
-      expect(recording.audioMetadata, isNull);
-      expect(recording.hasAudioMetadata, isFalse);
+      expect(recording.audioMetadata, isNotNull);
+      expect(recording.hasAudioMetadata, isTrue);
+
+      final metadata = recording.audioMetadata!;
+
+      expect(metadata.fileSizeBytes, originalBytes.length);
+      expect(metadata.sha256Checksum,
+          'c8f5d0341d54d951a71b136e6e2afcb14d11ed8489a7ae126a8fee0df6ecf193');
+      expect(metadata.detectedFormat, AudioFormat.unknown);
+      expect(metadata.source, AudioSource.unknown);
+      expect(metadata.sampleRate, isNull);
+      expect(metadata.numChannels, isNull);
+      expect(metadata.bitsPerSample, isNull);
+      expect(metadata.codec, isNull);
+      expect(metadata.hasBeenInspected, isFalse);
     });
 
     test('requested or detected format does not rename source bytes', () async {
