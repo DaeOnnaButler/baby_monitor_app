@@ -53,6 +53,20 @@ class AudioRecording {
 
   bool get hasAudioMetadata => audioMetadata != null;
 
+  /// Whether the recording has a successfully measured duration.
+  bool get hasMeasuredDuration =>
+      audioMetadata?.hasSuccessfulInspection == true &&
+      audioMetadata?.duration != null;
+
+  /// Prefer measured audio duration while preserving the
+  /// original supplied duration for backward compatibility.
+  Duration get effectiveDuration =>
+      hasMeasuredDuration ? audioMetadata!.duration! : duration;
+
+  /// Describes the provenance of the displayed duration.
+  String get durationSourceLabel =>
+      hasMeasuredDuration ? 'Measured duration' : 'Estimated duration';
+
   bool get hasPregnancy => pregnancyId != null;
 
   bool get hasBabyAssociations => babyIds.isNotEmpty;

@@ -1168,8 +1168,8 @@ class _SavedRecordingsPageState extends State<SavedRecordingsPage> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Duration: '
-                        '${_formatDuration(recording.duration)}',
+                        '${recording.durationSourceLabel}: '
+                        '${_formatDuration(recording.effectiveDuration)}',
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -1264,7 +1264,9 @@ class _SavedRecordingsPageState extends State<SavedRecordingsPage> {
                 builder: (context, snapshot) {
                   final position = snapshot.data ?? Duration.zero;
 
-                  final duration = _player.duration ?? recording.duration;
+                  final duration = recording.hasMeasuredDuration
+                      ? recording.effectiveDuration
+                      : _player.duration ?? recording.effectiveDuration;
 
                   final progress = duration.inMilliseconds > 0
                       ? (position.inMilliseconds / duration.inMilliseconds)

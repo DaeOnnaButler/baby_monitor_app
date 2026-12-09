@@ -1,4 +1,5 @@
 import 'audio_format.dart';
+import 'audio_capture_end_reason.dart';
 import 'audio_inspection_status.dart';
 import 'audio_source.dart';
 
@@ -27,6 +28,12 @@ class AudioMetadata {
   final DateTime? inspectionAttemptedAt;
   final String? inspectionMessage;
 
+  final AudioCaptureEndReason captureEndReason;
+  final DateTime? captureEndedAt;
+  final DateTime? interruptionDetectedAt;
+  final bool? wasRecovered;
+  final String? captureWarning;
+
   final String? sha256Checksum;
 
   final Map<String, Object?>? requestedSettings;
@@ -49,6 +56,11 @@ class AudioMetadata {
     AudioInspectionStatus? inspectionStatus,
     DateTime? inspectionAttemptedAt,
     this.inspectionMessage,
+    this.captureEndReason = AudioCaptureEndReason.unknown,
+    this.captureEndedAt,
+    this.interruptionDetectedAt,
+    this.wasRecovered,
+    this.captureWarning,
     this.sha256Checksum,
     Map<String, Object?>? requestedSettings,
   })  : inspectionStatus = inspectionStatus ??
@@ -137,6 +149,23 @@ class AudioMetadata {
 
   bool get hasIntegrityChecksum => sha256Checksum != null;
 
+  bool get hasKnownCaptureOutcome => captureEndReason.hasKnownOutcome;
+
+  bool get wasInterrupted =>
+      captureEndReason.wasInterrupted || interruptionDetectedAt != null;
+
+  bool get hasCaptureWarning =>
+      captureWarning != null && captureWarning!.trim().isNotEmpty;
+
+  bool get requiresCaptureReview =>
+      captureEndReason.requiresReview ||
+      wasInterrupted ||
+      wasRecovered == true ||
+      hasCaptureWarning;
+
+  bool get endedNormally =>
+      captureEndReason.endedNormally && !requiresCaptureReview;
+
   bool get hasBeenInspected => inspectedAt != null;
 
   bool get hasSuccessfulInspection => inspectionStatus.isSuccessful;
@@ -202,6 +231,15 @@ class AudioMetadata {
       'inspectionStatus': inspectionStatus.name,
       'inspectionAttemptedAt': inspectionAttemptedAt?.toUtc().toIso8601String(),
       'inspectionMessage': inspectionMessage,
+      if (captureEndReason != AudioCaptureEndReason.unknown)
+        'captureEndReason': captureEndReason.name,
+      if (captureEndedAt != null)
+        'captureEndedAt': captureEndedAt!.toUtc().toIso8601String(),
+      if (interruptionDetectedAt != null)
+        'interruptionDetectedAt':
+            interruptionDetectedAt!.toUtc().toIso8601String(),
+      if (wasRecovered != null) 'wasRecovered': wasRecovered,
+      if (captureWarning != null) 'captureWarning': captureWarning,
       'sha256Checksum': sha256Checksum?.toLowerCase(),
       'requestedSettings': requestedSettings,
     };
@@ -247,6 +285,13 @@ class AudioMetadata {
             ),
       inspectionAttemptedAt: _parseDate(json['inspectionAttemptedAt']),
       inspectionMessage: json['inspectionMessage'] as String?,
+      captureEndReason: AudioCaptureEndReasonResolver.fromValue(
+        json['captureEndReason'] as String?,
+      ),
+      captureEndedAt: _parseDate(json['captureEndedAt']),
+      interruptionDetectedAt: _parseDate(json['interruptionDetectedAt']),
+      wasRecovered: json['wasRecovered'] as bool?,
+      captureWarning: json['captureWarning'] as String?,
       sha256Checksum: json['sha256Checksum'] as String?,
       requestedSettings: json['requestedSettings'] == null
           ? null

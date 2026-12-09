@@ -1,3 +1,4 @@
+import '../../services/pregnancy_storage_service.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
@@ -9,26 +10,53 @@ import 'package:just_audio/just_audio.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../models/audio/audio_capture_config.dart';
+import '../../models/audio/audio_capture_end_reason.dart';
+import '../../models/audio/audio_metadata.dart';
+import '../../models/audio/audio_source.dart' as capture_source;
+import '../../widgets/audio/audio_capture_mode_selector.dart';
 import '../../services/recording_storage_service.dart';
+import '../../services/audio/audio_recorder_interface.dart';
+import '../../services/audio/native_audio_recorder.dart';
+import '../../services/audio/audio_player_interface.dart';
+import '../../services/audio/native_audio_player.dart';
 import '../../widgets/save_recording_dialog.dart';
 import 'saved_recordings_page.dart';
 
 class AudioMonitorPage extends StatefulWidget {
-  const AudioMonitorPage({super.key});
+  const AudioMonitorPage({
+    super.key,
+    this.recorder,
+    this.player,
+    this.storageService,
+    this.pregnancyStorageService,
+    this.temporaryDirectoryProvider,
+  });
+
+  final AudioRecorderInterface? recorder;
+
+  final AudioPlayerInterface? player;
+
+  final RecordingStorageService? storageService;
+  final PregnancyStorageService? pregnancyStorageService;
+
+  final Future<Directory> Function()? temporaryDirectoryProvider;
 
   @override
   State<AudioMonitorPage> createState() => _AudioMonitorPageState();
 }
 
-class _AudioMonitorPageState extends State<AudioMonitorPage> {
+class _AudioMonitorPageState extends State<AudioMonitorPage>
+    with WidgetsBindingObserver {
   // --------------------------------------------------
   // Audio and storage services
   // --------------------------------------------------
 
-  final AudioRecorder _recorder = AudioRecorder();
-  final AudioPlayer _player = AudioPlayer();
+  late final AudioRecorderInterface _recorder;
+  late final AudioPlayerInterface _player;
 
-  final RecordingStorageService _storageService = RecordingStorageService();
+  late final RecordingStorageService _storageService;
+  late final PregnancyStorageService _pregnancyStorage;
 
   final Stopwatch _recordingStopwatch = Stopwatch();
 
@@ -36,9 +64,17 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
   // Recording and playback state
   // --------------------------------------------------
 
+  AudioCaptureMode _selectedCaptureMode = AudioCaptureMode.standard;
+
+  AudioCaptureConfig get _selectedCaptureConfig =>
+      _selectedCaptureMode == AudioCaptureMode.research
+          ? AudioCaptureConfig.research
+          : AudioCaptureConfig.standard;
+
   bool _isRecording = false;
   bool _isPlaying = false;
   bool _isStartingRecording = false;
+  bool _nativeStartPending = false;
   bool _isStoppingRecording = false;
   bool _isLoadingAudio = false;
   bool _isPickingAudio = false;
@@ -52,6 +88,26 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
 
   SaveRecordingResult? _pendingSaveResult;
 
+  String? _capturePregnancyId;
+
+  AudioMetadata? _pendingAudioMetadata;
+
+  AudioCaptureEndReason? _interruptionReason;
+  DateTime? _interruptionDetectedAt;
+  bool _captureStopFailed = false;
+  bool _captureStartFailed = false;
+
+  AppLifecycleState? _appLifecycleState;
+  bool _backgroundStopRequested = false;
+  DateTime? _backgroundInterruptionAt;
+
+  bool get _isAppForeground => _appLifecycleState == AppLifecycleState.resumed;
+  AudioMetadata? _currentAudioMetadata;
+
+  bool get _hasMeasuredDuration =>
+      _currentAudioMetadata?.hasSuccessfulInspection == true &&
+      _currentAudioMetadata?.duration != null;
+
   // --------------------------------------------------
   // Visualization
   // --------------------------------------------------
@@ -61,6 +117,7 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
   Timer? _timer;
 
   StreamSubscription<PlayerState>? _playerSubscription;
+  StreamSubscription<RecordState>? _recorderSubscription;
 
   bool get _isBusy =>
       _isStartingRecording ||
@@ -76,7 +133,39 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
   void initState() {
     super.initState();
 
+    _pregnancyStorage =
+        widget.pregnancyStorageService ?? PregnancyStorageService();
+
+    _recorder = widget.recorder ?? NativeAudioRecorder();
+
+    _player = widget.player ?? NativeAudioPlayer();
+
+    _storageService = widget.storageService ?? RecordingStorageService();
+
+    _appLifecycleState = WidgetsBinding.instance.lifecycleState;
+
+    WidgetsBinding.instance.addObserver(this);
+
     _generateSampleWaveform();
+
+    _recorderSubscription = _recorder.onStateChanged().listen(
+      _handleRecorderState,
+      onError: (Object error) {
+        if (!mounted) return;
+
+        debugPrint(
+          'Recorder state monitoring failed: '
+          '${error.runtimeType}',
+        );
+
+        if (_isRecording) {
+          _showMessage(
+            'Unable to monitor the recorder state. '
+            'Please stop and review your recording.',
+          );
+        }
+      },
+    );
 
     _playerSubscription = _player.playerStateStream.listen((state) {
       if (!mounted) return;
@@ -95,6 +184,98 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
   // --------------------------------------------------
   // User feedback
   // --------------------------------------------------
+
+  @override
+  void didChangeAppLifecycleState(
+    AppLifecycleState state,
+  ) {
+    if (!mounted) return;
+
+    setState(() {
+      _appLifecycleState = state;
+    });
+
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      if (_isRecording || _nativeStartPending) {
+        _backgroundStopRequested = true;
+        _backgroundInterruptionAt ??= DateTime.now().toUtc();
+
+        _recordingStopwatch.stop();
+        _timer?.cancel();
+
+        if (_isRecording && !_isStartingRecording && !_isStoppingRecording) {
+          unawaited(_finalizeBackgroundRecording());
+        }
+      }
+
+      return;
+    }
+
+    if (state == AppLifecycleState.resumed &&
+        _isRecording &&
+        _backgroundStopRequested &&
+        !_isStartingRecording &&
+        !_isStoppingRecording) {
+      unawaited(_finalizeBackgroundRecording());
+    }
+  }
+
+  Future<void> _finalizeBackgroundRecording() async {
+    try {
+      await _stopRecording(interrupted: true);
+    } catch (e) {
+      debugPrint(
+        'Background recording finalization failed: '
+        '${e.runtimeType}',
+      );
+
+      _showMessage(
+        'Unable to finalize the interrupted recording. '
+        'Please try stopping again.',
+      );
+    }
+  }
+
+  void _handleRecorderState(RecordState state) {
+    if (!mounted || _isStoppingRecording) {
+      return;
+    }
+
+    if (state != RecordState.pause && state != RecordState.stop) {
+      return;
+    }
+
+    if (_nativeStartPending) {
+      _rememberInterruption(state);
+      _recordingStopwatch.stop();
+      return;
+    }
+
+    if (!_isRecording || _isStartingRecording) {
+      return;
+    }
+
+    if (state == RecordState.pause || state == RecordState.stop) {
+      _recordingStopwatch.stop();
+      _timer?.cancel();
+
+      _rememberInterruption(state);
+
+      unawaited(
+        _stopRecording(interrupted: true),
+      );
+    }
+  }
+
+  void _rememberInterruption(RecordState state) {
+    _interruptionReason ??= state == RecordState.pause
+        ? AudioCaptureEndReason.recorderPaused
+        : AudioCaptureEndReason.recorderStopped;
+
+    _interruptionDetectedAt ??= DateTime.now().toUtc();
+  }
 
   void _showMessage(String message) {
     if (!mounted) return;
@@ -160,9 +341,16 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
   // --------------------------------------------------
 
   Future<void> _startRecording() async {
+    if (!_isAppForeground) {
+      return;
+    }
+
     if (_isRecording || _isPlaying || _isBusy || _hasUnsavedRecording) {
       return;
     }
+
+    final captureConfig = _selectedCaptureConfig;
+    String? attemptedPath;
 
     setState(() {
       _isStartingRecording = true;
@@ -182,48 +370,154 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
         return;
       }
 
-      final directory = await getTemporaryDirectory();
-
-      final path = '${directory.path}/audio_'
-          '${DateTime.now().microsecondsSinceEpoch}.m4a';
-
-      if (!mounted) return;
-
-      await _recorder.start(
-        const RecordConfig(
-          encoder: AudioEncoder.aacLc,
-          sampleRate: 44100,
-          numChannels: 1,
-        ),
-        path: path,
+      final encoderSupported = await _recorder.isEncoderSupported(
+        captureConfig.encoder,
       );
 
       if (!mounted) return;
 
+      if (!encoderSupported) {
+        _showMessage(
+          'The selected recording format is not supported '
+          'on this device. Please choose another recording quality.',
+        );
+        return;
+      }
+
+      final directory =
+          await (widget.temporaryDirectoryProvider ?? getTemporaryDirectory)();
+
+      final path = '${directory.path}/audio_'
+          '${DateTime.now().microsecondsSinceEpoch}.'
+          '${captureConfig.fileExtension}';
+
+      if (!mounted) return;
+
+      if (!_isAppForeground) {
+        _showMessage(
+          'Return to SoundScope before starting a recording.',
+        );
+        return;
+      }
+
       _recordingStartedAt = DateTime.now();
+
+      _interruptionReason = null;
+      _interruptionDetectedAt = null;
+      _captureStopFailed = false;
+      _captureStartFailed = false;
+      _backgroundStopRequested = false;
+      _backgroundInterruptionAt = null;
+
+      _pendingAudioMetadata = AudioMetadata(
+        source: capture_source.AudioSource.microphone,
+        originalFileName: path.split(Platform.pathSeparator).last,
+        acquiredAt: _recordingStartedAt,
+        requestedSettings: captureConfig.toJson(),
+      );
 
       _recordingStopwatch
         ..reset()
         ..start();
 
+      // Snapshot the pregnancy before native capture begins.
+      _capturePregnancyId = _pregnancyStorage.currentPregnancyId;
+
+      attemptedPath = path;
+      _nativeStartPending = true;
+
+      await _recorder.start(
+        captureConfig.toRecordConfig(),
+        path: path,
+      );
+
+      if (!mounted) return;
+
       setState(() {
         _isRecording = true;
         _filePath = path;
         _recordingName = null;
+        _currentAudioMetadata = null;
         _recordingDuration = Duration.zero;
         _pendingSaveResult = null;
       });
 
+      try {
+        final paused = await _recorder.isPaused();
+        final active = await _recorder.isRecording();
+
+        if (!mounted) return;
+
+        if (paused) {
+          _rememberInterruption(RecordState.pause);
+        } else if (!active) {
+          _rememberInterruption(RecordState.stop);
+        }
+      } catch (e) {
+        debugPrint(
+          'Recorder startup verification failed: '
+          '${e.runtimeType}',
+        );
+
+        _showMessage(
+          'Unable to verify the recorder state. '
+          'Please stop and review your recording.',
+        );
+      }
+
+      if (!mounted) return;
+
+      _nativeStartPending = false;
+
+      if (_backgroundStopRequested || !_isAppForeground) {
+        _backgroundStopRequested = true;
+        _backgroundInterruptionAt ??= DateTime.now().toUtc();
+      }
+
+      if (_interruptionReason != null || _backgroundStopRequested) {
+        _recordingStopwatch.stop();
+
+        setState(() {
+          _isStartingRecording = false;
+        });
+
+        await _stopRecording(interrupted: true);
+        return;
+      }
+
       _startSimulatedVisualization();
     } catch (e) {
+      _recordingStopwatch.stop();
       debugPrint(
         'Audio recording failed: ${e.runtimeType}',
       );
+
+      if (!mounted) return;
+
+      if (_nativeStartPending && attemptedPath != null) {
+        _captureStartFailed = true;
+        _nativeStartPending = false;
+
+        setState(() {
+          _isRecording = true;
+          _isStartingRecording = false;
+          _filePath = attemptedPath;
+          _recordingName = null;
+          _currentAudioMetadata = null;
+          _recordingDuration = Duration.zero;
+          _pendingSaveResult = null;
+        });
+
+        await _stopRecording(interrupted: true);
+        return;
+      }
 
       _showMessage(
         'Unable to start recording. Please try again.',
       );
     } finally {
+      _nativeStartPending = false;
+
       if (mounted) {
         setState(() {
           _isStartingRecording = false;
@@ -236,50 +530,111 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
   // Stop recording
   // --------------------------------------------------
 
-  Future<void> _stopRecording() async {
+  Future<void> _stopRecording({
+    bool interrupted = false,
+  }) async {
     if (!_isRecording || _isStoppingRecording) {
       return;
     }
+
+    final originalPath = _filePath;
 
     setState(() {
       _isStoppingRecording = true;
     });
 
+    String? returnedPath;
+    bool stopFailed = false;
+
     try {
-      final path = await _recorder.stop();
+      try {
+        returnedPath = await _recorder.stop();
+      } catch (e) {
+        stopFailed = true;
+        _captureStopFailed = true;
+
+        debugPrint(
+          'Stopping recording failed: ${e.runtimeType}',
+        );
+
+        bool stillActive;
+
+        try {
+          stillActive =
+              await _recorder.isRecording() || await _recorder.isPaused();
+        } catch (_) {
+          _showMessage(
+            'Unable to confirm that recording stopped. '
+            'Please try stopping again.',
+          );
+          return;
+        }
+
+        if (stillActive) {
+          _showMessage(
+            'The recorder is still active. '
+            'Please try stopping again.',
+          );
+          return;
+        }
+      }
 
       _recordingStopwatch.stop();
-
-      _recordingDuration = _recordingStopwatch.elapsed;
-
       _timer?.cancel();
+
+      final elapsed = _recordingStopwatch.elapsed;
+      final captureEndedAt = DateTime.now().toUtc();
+
+      final recoveredPath = await _findRecoverableAudio(
+        returnedPath: returnedPath,
+        originalPath: originalPath,
+      );
 
       if (!mounted) return;
 
+      if (recoveredPath != null) {
+        _finalizeCaptureMetadata(
+          captureEndedAt: captureEndedAt,
+          returnedPath: returnedPath,
+          recoveredPath: recoveredPath,
+        );
+      }
+
       setState(() {
         _isRecording = false;
-        _filePath = path;
-        _hasUnsavedRecording = path != null;
+        _recordingDuration = elapsed;
+        _filePath = recoveredPath;
+        _hasUnsavedRecording = recoveredPath != null;
         _generateSampleWaveform();
+
+        if (recoveredPath == null) {
+          _capturePregnancyId = null;
+          _pendingAudioMetadata = null;
+          _pendingSaveResult = null;
+          _recordingStartedAt = null;
+        }
       });
 
-      if (path == null) {
+      if (recoveredPath == null) {
         _showMessage(
-          'No recording file was returned.',
+          'No nonempty recording file could be recovered.',
+        );
+        return;
+      }
+
+      if (interrupted ||
+          stopFailed ||
+          _pendingAudioMetadata?.requiresCaptureReview == true) {
+        _showMessage(
+          'Recording ended unexpectedly. '
+          'Available audio has been recovered. '
+          'Please review it before saving.',
         );
 
         return;
       }
 
       await _showSaveRecordingDialog();
-    } catch (e) {
-      debugPrint(
-        'Stopping recording failed: ${e.runtimeType}',
-      );
-
-      _showMessage(
-        'Unable to finish the recording. Please try again.',
-      );
     } finally {
       if (mounted) {
         setState(() {
@@ -287,6 +642,84 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
         });
       }
     }
+  }
+
+  void _finalizeCaptureMetadata({
+    required DateTime captureEndedAt,
+    required String? returnedPath,
+    required String recoveredPath,
+  }) {
+    final metadata = _pendingAudioMetadata;
+
+    if (metadata == null) return;
+
+    final reason = _captureStartFailed
+        ? AudioCaptureEndReason.startupFailure
+        : _interruptionReason ??
+            (_captureStopFailed
+                ? AudioCaptureEndReason.stopFailure
+                : _backgroundStopRequested
+                    ? AudioCaptureEndReason.unknown
+                    : AudioCaptureEndReason.userStopped);
+
+    final usedFallbackPath =
+        returnedPath == null || returnedPath != recoveredPath;
+
+    final wasRecovered = usedFallbackPath ||
+        _captureStartFailed ||
+        _captureStopFailed ||
+        _backgroundStopRequested ||
+        _interruptionReason != null;
+
+    final warnings = <String>[
+      if (_backgroundStopRequested)
+        'Recording was finalized after SoundScope '
+            'left the foreground.',
+      if (_captureStartFailed)
+        'The recorder failed to confirm successful startup.',
+      if (_interruptionReason != null)
+        'The recorder was interrupted during capture.',
+      if (_captureStopFailed) 'A recording finalization attempt failed.',
+      if (usedFallbackPath)
+        'Audio was recovered using the original temporary file.',
+    ];
+
+    _pendingAudioMetadata = AudioMetadata.fromJson({
+      ...metadata.toJson(),
+      'captureEndReason': reason.name,
+      'captureEndedAt': captureEndedAt.toIso8601String(),
+      'interruptionDetectedAt':
+          (_interruptionDetectedAt ?? _backgroundInterruptionAt)
+              ?.toIso8601String(),
+      'wasRecovered': wasRecovered,
+      'captureWarning': warnings.isEmpty ? null : warnings.join(' '),
+    });
+  }
+
+  Future<String?> _findRecoverableAudio({
+    required String? returnedPath,
+    required String? originalPath,
+  }) async {
+    final candidates = <String>{
+      if (returnedPath != null && returnedPath.isNotEmpty) returnedPath,
+      if (originalPath != null && originalPath.isNotEmpty) originalPath,
+    };
+
+    for (final path in candidates) {
+      try {
+        final file = File(path);
+
+        if (await file.exists() && await file.length() > 0) {
+          return path;
+        }
+      } catch (e) {
+        debugPrint(
+          'Audio recovery check failed: ${e.runtimeType}',
+        );
+      }
+    }
+
+    return null;
   }
 
   // --------------------------------------------------
@@ -301,7 +734,10 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
     final result = await showDialog<SaveRecordingResult>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => const SaveRecordingDialog(),
+      builder: (context) => SaveRecordingDialog(
+        suggestedPregnancyId: _capturePregnancyId,
+        pregnancyStorageService: _pregnancyStorage,
+      ),
     );
 
     if (!mounted || result == null) return;
@@ -337,6 +773,9 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
         name: result.name,
         notes: result.notes,
         isFavorite: result.isFavorite,
+        pregnancyId: result.pregnancyId,
+        babyIds: result.babyIds,
+        audioMetadata: _pendingAudioMetadata,
       );
 
       final savedPath = await _storageService.getRecordingPath(
@@ -348,8 +787,12 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
       setState(() {
         _filePath = savedPath;
         _recordingName = recording.name;
+        _currentAudioMetadata = recording.audioMetadata;
+        _recordingDuration = recording.effectiveDuration;
         _hasUnsavedRecording = false;
+        _capturePregnancyId = null;
         _pendingSaveResult = null;
+        _pendingAudioMetadata = null;
       });
 
       // Remove the temporary copy after saving.
@@ -438,6 +881,9 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
         _filePath = null;
         _recordingName = null;
         _recordingStartedAt = null;
+        _capturePregnancyId = null;
+        _pendingAudioMetadata = null;
+        _currentAudioMetadata = null;
         _recordingDuration = Duration.zero;
         _hasUnsavedRecording = false;
         _pendingSaveResult = null;
@@ -554,6 +1000,10 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
       setState(() {
         _filePath = path;
         _recordingName = result.files.single.name;
+        _recordingStartedAt = null;
+        _capturePregnancyId = null;
+        _pendingAudioMetadata = null;
+        _currentAudioMetadata = null;
         _recordingDuration = Duration.zero;
         _hasUnsavedRecording = false;
       });
@@ -614,7 +1064,7 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
         _isPlaying = true;
         _isLoadingAudio = false;
 
-        if (duration != null) {
+        if (duration != null && !_hasMeasuredDuration) {
           _recordingDuration = duration;
         }
       });
@@ -718,6 +1168,7 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
       setState(() {
         _filePath = null;
         _recordingName = null;
+        _currentAudioMetadata = null;
         _recordingDuration = Duration.zero;
       });
     } catch (e) {
@@ -743,11 +1194,14 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+
     _timer?.cancel();
 
     _recordingStopwatch.stop();
 
     _playerSubscription?.cancel();
+    _recorderSubscription?.cancel();
 
     _recorder.dispose();
     _player.dispose();
@@ -814,12 +1268,39 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
 
               const SizedBox(height: 20),
 
+              // Recording quality selection
+
+              AudioCaptureModeSelector(
+                selectedMode: _selectedCaptureMode,
+                enabled: !_isBusy &&
+                    !_isRecording &&
+                    !_isPlaying &&
+                    !_hasUnsavedRecording,
+                onChanged: (mode) {
+                  if (_isBusy ||
+                      _isRecording ||
+                      _isPlaying ||
+                      _hasUnsavedRecording) {
+                    return;
+                  }
+
+                  setState(() {
+                    _selectedCaptureMode = mode;
+                  });
+                },
+              ),
+
+              const SizedBox(height: 20),
+
               // Recording controls
 
               SizedBox(
                 height: 56,
                 child: FilledButton.icon(
-                  onPressed: _isBusy || _isPlaying || _hasUnsavedRecording
+                  onPressed: _isBusy ||
+                          _isPlaying ||
+                          _hasUnsavedRecording ||
+                          (!_isRecording && !_isAppForeground)
                       ? null
                       : (_isRecording ? _stopRecording : _startRecording),
                   style: FilledButton.styleFrom(
@@ -1174,7 +1655,7 @@ class _AudioMonitorPageState extends State<AudioMonitorPage> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Duration: '
+                        '${_hasMeasuredDuration ? 'Measured duration' : 'Estimated duration'}: '
                         '${_formatDuration(_recordingDuration)}',
                         style: theme.textTheme.bodySmall,
                       ),

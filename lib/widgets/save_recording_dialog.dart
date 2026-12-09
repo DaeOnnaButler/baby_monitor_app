@@ -23,11 +23,13 @@ class SaveRecordingResult {
 
 class SaveRecordingDialog extends StatefulWidget {
   final String? suggestedPregnancyId;
+  final PregnancyStorageService? pregnancyStorageService;
   final SaveRecordingResult? initialResult;
 
   const SaveRecordingDialog({
     super.key,
     this.suggestedPregnancyId,
+    this.pregnancyStorageService,
     this.initialResult,
   });
 
@@ -36,7 +38,7 @@ class SaveRecordingDialog extends StatefulWidget {
 }
 
 class _SaveRecordingDialogState extends State<SaveRecordingDialog> {
-  final PregnancyStorageService _pregnancyStorage = PregnancyStorageService();
+  late final PregnancyStorageService _pregnancyStorage;
 
   final TextEditingController _nameController = TextEditingController();
 
@@ -55,6 +57,9 @@ class _SaveRecordingDialogState extends State<SaveRecordingDialog> {
   @override
   void initState() {
     super.initState();
+
+    _pregnancyStorage =
+        widget.pregnancyStorageService ?? PregnancyStorageService();
 
     final initial = widget.initialResult;
 
