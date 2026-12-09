@@ -1,18 +1,15 @@
 import 'dart:io';
 
+import '../../core/audio/audio_inspection_exceptions.dart';
 import '../../models/audio/audio_format.dart';
 import '../../models/audio/audio_metadata.dart';
+import '../../models/audio/audio_inspection_status.dart';
 
 import 'wav_inspection_service.dart';
 import 'audio_integrity_service.dart';
 
-/// Extracts technical metadata from supported audio files.
-///
-/// Requested recording settings are preserved separately
-/// from properties measured directly from the file.
-///
-/// Unsupported files are preserved without inventing
-/// technical audio properties.
+/// Extracts technical metadata from supported audio files
+/// without modifying their original contents.
 class AudioMetadataInspectionService {
   final WavInspectionService _wavInspector;
   final AudioIntegrityService _integrityService;
@@ -23,9 +20,16 @@ class AudioMetadataInspectionService {
   })  : _wavInspector = wavInspector,
         _integrityService = integrityService;
 
+  /// Strict inspection propagates audio structure errors.
+  ///
+  /// Non-strict inspection records unsupported or invalid
+  /// audio outcomes without discarding original recordings.
+  ///
+  /// Integrity and filesystem failures always propagate.
   Future<AudioMetadata> inspectFile(
     String filePath, {
     AudioMetadata? existingMetadata,
+    bool strict = true,
   }) async {
     final file = File(filePath);
 
@@ -39,7 +43,7 @@ class AudioMetadataInspectionService {
     final fileSize = await file.length();
 
     if (fileSize == 0) {
-      throw FormatException(
+      throw const FormatException(
         'Cannot inspect an empty audio file.',
       );
     }
@@ -68,13 +72,12 @@ class AudioMetadataInspectionService {
       );
     }
 
-    final isWave = await _hasWaveSignature(file);
+    final attemptedAt = DateTime.now().toUtc();
 
     final metadata = <String, dynamic>{
       ...?existingMetadata?.toJson(),
 
-      // Reset technical properties so unsupported
-      // formats do not inherit unverified measurements.
+      // Clear previously reported technical properties.
       'detectedFormat': AudioFormat.unknown.name,
       'codec': null,
       'sampleRate': null,
@@ -84,28 +87,69 @@ class AudioMetadataInspectionService {
       'durationMicroseconds': null,
       'inspectedAt': null,
 
+      'inspectionStatus': AudioInspectionStatus.unsupportedFormat.name,
+      'inspectionAttemptedAt': attemptedAt.toIso8601String(),
+      'inspectionMessage':
+          'Technical inspection is not supported for this file format.',
+
       'fileSizeBytes': fileSize,
       'sha256Checksum': checksum,
     };
 
-    if (isWave) {
-      final info = await _wavInspector.inspectFile(
-        filePath,
-      );
+    final isWave = await _hasWaveSignature(file);
 
-      metadata.addAll({
-        'detectedFormat': AudioFormat.wav.name,
-        'codec': info.codec,
-        'sampleRate': info.sampleRate,
-        'numChannels': info.numChannels,
-        'bitsPerSample': info.bitsPerSample,
-        'bitRate': info.bitRate,
-        'durationMicroseconds': info.duration.inMicroseconds,
-        'fileSizeBytes': info.fileSizeBytes,
-        'inspectedAt': DateTime.now().toUtc().toIso8601String(),
-      });
+    if (isWave) {
+      // The container signature is recognized, but its
+      // encoding and structural validity remain unverified.
+      metadata['detectedFormat'] = AudioFormat.wav.name;
+
+      try {
+        final info = await _wavInspector.inspectFile(
+          filePath,
+        );
+
+        if (info.fileSizeBytes != fileSize) {
+          throw StateError(
+            'Audio file size changed during inspection.',
+          );
+        }
+
+        metadata.addAll({
+          'detectedFormat': AudioFormat.wav.name,
+          'codec': info.codec,
+          'sampleRate': info.sampleRate,
+          'numChannels': info.numChannels,
+          'bitsPerSample': info.bitsPerSample,
+          'bitRate': info.bitRate,
+          'durationMicroseconds': info.duration.inMicroseconds,
+          'fileSizeBytes': info.fileSizeBytes,
+          'inspectedAt': DateTime.now().toUtc().toIso8601String(),
+          'inspectionStatus': AudioInspectionStatus.inspected.name,
+          'inspectionMessage': null,
+        });
+      } on UnsupportedAudioFormatException catch (error) {
+        if (strict) {
+          rethrow;
+        }
+
+        metadata.addAll({
+          'inspectionStatus': AudioInspectionStatus.unsupportedFormat.name,
+          'inspectionMessage': error.message,
+        });
+      } on InvalidAudioStructureException catch (error) {
+        if (strict) {
+          rethrow;
+        }
+
+        metadata.addAll({
+          'inspectionStatus': AudioInspectionStatus.invalidAudio.name,
+          'inspectionMessage': error.message,
+        });
+      }
     }
 
+    // Always verify that the original bytes remain unchanged,
+    // including unsuccessful non-strict inspections.
     final finalSize = await file.length();
 
     final finalChecksum = await _integrityService.calculateFileChecksum(
@@ -125,8 +169,8 @@ class AudioMetadataInspectionService {
     return AudioMetadata.fromJson(metadata);
   }
 
-  /// Identifies RIFF/WAVE containers from binary signatures
-  /// rather than relying on the filename extension.
+  /// Recognizes supported and unsupported WAVE containers
+  /// from their binary signatures, not filename extensions.
   Future<bool> _hasWaveSignature(File file) async {
     final reader = await file.open(
       mode: FileMode.read,
@@ -147,7 +191,14 @@ class AudioMetadataInspectionService {
         header.sublist(8, 12),
       );
 
-      return container == 'RIFF' && format == 'WAVE';
+      const waveContainers = {
+        'RIFF',
+        'RIFX',
+        'RF64',
+        'BW64',
+      };
+
+      return waveContainers.contains(container) && format == 'WAVE';
     } finally {
       await reader.close();
     }

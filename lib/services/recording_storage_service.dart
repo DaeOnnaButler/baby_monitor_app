@@ -10,6 +10,7 @@ import '../core/audio/audio_file_naming.dart';
 import '../models/audio_recording.dart';
 import 'pregnancy_storage_service.dart';
 import 'audio/audio_integrity_service.dart';
+import 'audio/audio_metadata_inspection_service.dart';
 
 class RecordingStorageService {
   final Directory? _appDirectoryOverride;
@@ -212,6 +213,13 @@ class RecordingStorageService {
 
       final sourceSize = await sourceFile.length();
 
+      if (sourceSize == 0) {
+        throw FileSystemException(
+          'Recording is empty.',
+          sourceFile.path,
+        );
+      }
+
       final sourceChecksum = await _integrityService.calculateFileChecksum(
         sourceFile.path,
       );
@@ -242,19 +250,6 @@ class RecordingStorageService {
         'sha256Checksum': sourceChecksum,
       });
 
-      final recording = AudioRecording(
-        id: id,
-        name: recordingName,
-        fileName: fileName,
-        createdAt: createdAt,
-        duration: duration,
-        notes: notes.trim(),
-        isFavorite: isFavorite,
-        audioMetadata: verifiedMetadata,
-        pregnancyId: pregnancyId,
-        babyIds: selectedBabyIds,
-      );
-
       final destination = File(
         '${directory.path}/$fileName',
       );
@@ -279,6 +274,26 @@ class RecordingStorageService {
             'The stored audio does not match the original source.',
           );
         }
+
+        final inspectedMetadata =
+            await const AudioMetadataInspectionService().inspectFile(
+          destination.path,
+          existingMetadata: verifiedMetadata,
+          strict: false,
+        );
+
+        final recording = AudioRecording(
+          id: id,
+          name: recordingName,
+          fileName: fileName,
+          createdAt: createdAt,
+          duration: duration,
+          notes: notes.trim(),
+          isFavorite: isFavorite,
+          audioMetadata: inspectedMetadata,
+          pregnancyId: pregnancyId,
+          babyIds: selectedBabyIds,
+        );
 
         await _writeMetadata(
           directory,

@@ -1,4 +1,5 @@
 import 'audio_format.dart';
+import 'audio_inspection_status.dart';
 import 'audio_source.dart';
 
 class AudioMetadata {
@@ -22,6 +23,10 @@ class AudioMetadata {
   final DateTime? importedAt;
   final DateTime? inspectedAt;
 
+  final AudioInspectionStatus inspectionStatus;
+  final DateTime? inspectionAttemptedAt;
+  final String? inspectionMessage;
+
   final String? sha256Checksum;
 
   final Map<String, Object?>? requestedSettings;
@@ -41,9 +46,17 @@ class AudioMetadata {
     this.acquiredAt,
     this.importedAt,
     this.inspectedAt,
+    AudioInspectionStatus? inspectionStatus,
+    DateTime? inspectionAttemptedAt,
+    this.inspectionMessage,
     this.sha256Checksum,
     Map<String, Object?>? requestedSettings,
-  }) : requestedSettings = requestedSettings == null
+  })  : inspectionStatus = inspectionStatus ??
+            (inspectedAt != null
+                ? AudioInspectionStatus.inspected
+                : AudioInspectionStatus.notInspected),
+        inspectionAttemptedAt = inspectionAttemptedAt ?? inspectedAt,
+        requestedSettings = requestedSettings == null
             ? null
             : Map<String, Object?>.unmodifiable(
                 requestedSettings,
@@ -126,6 +139,15 @@ class AudioMetadata {
 
   bool get hasBeenInspected => inspectedAt != null;
 
+  bool get hasSuccessfulInspection => inspectionStatus.isSuccessful;
+
+  bool get hasAttemptedInspection => inspectionStatus.hasAttemptedInspection;
+
+  bool get hasInspectionLimitation => inspectionStatus.hasInspectionLimitation;
+
+  bool get hasInspectionMessage =>
+      inspectionMessage != null && inspectionMessage!.trim().isNotEmpty;
+
   bool get hasRequestedSettings =>
       requestedSettings != null && requestedSettings!.isNotEmpty;
 
@@ -177,6 +199,9 @@ class AudioMetadata {
       'acquiredAt': acquiredAt?.toUtc().toIso8601String(),
       'importedAt': importedAt?.toUtc().toIso8601String(),
       'inspectedAt': inspectedAt?.toUtc().toIso8601String(),
+      'inspectionStatus': inspectionStatus.name,
+      'inspectionAttemptedAt': inspectionAttemptedAt?.toUtc().toIso8601String(),
+      'inspectionMessage': inspectionMessage,
       'sha256Checksum': sha256Checksum?.toLowerCase(),
       'requestedSettings': requestedSettings,
     };
@@ -215,6 +240,13 @@ class AudioMetadata {
       acquiredAt: _parseDate(json['acquiredAt']),
       importedAt: _parseDate(json['importedAt']),
       inspectedAt: _parseDate(json['inspectedAt']),
+      inspectionStatus: json['inspectionStatus'] == null
+          ? null
+          : AudioInspectionStatusResolver.fromValue(
+              json['inspectionStatus'] as String?,
+            ),
+      inspectionAttemptedAt: _parseDate(json['inspectionAttemptedAt']),
+      inspectionMessage: json['inspectionMessage'] as String?,
       sha256Checksum: json['sha256Checksum'] as String?,
       requestedSettings: json['requestedSettings'] == null
           ? null

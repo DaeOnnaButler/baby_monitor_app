@@ -36,6 +36,11 @@ void main() {
   ) {
     return {
       ...metadata.toJson(),
+      'inspectionStatus': 'unsupportedFormat',
+      'inspectionAttemptedAt': isA<String>(),
+      'inspectionMessage':
+          'Technical inspection is not supported for this file format.',
+      'inspectedAt': null,
       'fileSizeBytes': originalBytes.length,
       'sha256Checksum': '73f1171adc7e49b09423da2515a1077e3'
           'cc63e3fabcb9846cac437d044ac57ec',

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../../models/audio/wav_file_info.dart';
+import '../../core/audio/audio_inspection_exceptions.dart';
 
 /// Inspects standard little-endian RIFF/WAVE integer PCM files.
 ///
@@ -18,21 +19,31 @@ class WavInspectionService {
       final fileSize = await reader.length();
 
       if (fileSize < 12) {
-        throw const FormatException(
+        throw const InvalidAudioStructureException(
           'File is too small for a RIFF/WAVE header.',
         );
       }
 
       final header = await _readExactly(reader, 12);
 
-      if (_identifier(header, 0) != 'RIFF') {
-        throw const FormatException(
+      final containerIdentifier = _identifier(header, 0);
+
+      if (containerIdentifier == 'RIFX' ||
+          containerIdentifier == 'RF64' ||
+          containerIdentifier == 'BW64') {
+        throw UnsupportedAudioFormatException(
+          'Unsupported WAV container: $containerIdentifier.',
+        );
+      }
+
+      if (containerIdentifier != 'RIFF') {
+        throw const InvalidAudioStructureException(
           'Unsupported or invalid RIFF container.',
         );
       }
 
       if (_identifier(header, 8) != 'WAVE') {
-        throw const FormatException(
+        throw const InvalidAudioStructureException(
           'The RIFF container is not a WAVE file.',
         );
       }
@@ -47,7 +58,7 @@ class WavInspectionService {
       final riffEnd = riffSize + 8;
 
       if (riffEnd < 12 || riffEnd > fileSize) {
-        throw const FormatException(
+        throw const InvalidAudioStructureException(
           'Invalid RIFF container size.',
         );
       }
@@ -66,7 +77,7 @@ class WavInspectionService {
 
       while (position < riffEnd) {
         if (riffEnd - position < 8) {
-          throw const FormatException(
+          throw const InvalidAudioStructureException(
             'Incomplete WAV chunk header.',
           );
         }
@@ -99,20 +110,20 @@ class WavInspectionService {
         final paddedChunkEnd = chunkEnd + (chunkSize.isOdd ? 1 : 0);
 
         if (chunkEnd > riffEnd || paddedChunkEnd > riffEnd) {
-          throw const FormatException(
+          throw const InvalidAudioStructureException(
             'WAV chunk exceeds the RIFF boundary.',
           );
         }
 
         if (chunkId == 'fmt ') {
           if (audioFormatCode != null) {
-            throw const FormatException(
+            throw const InvalidAudioStructureException(
               'Duplicate WAV format chunk.',
             );
           }
 
           if (chunkSize < 16) {
-            throw const FormatException(
+            throw const InvalidAudioStructureException(
               'WAV format chunk is incomplete.',
             );
           }
@@ -152,7 +163,7 @@ class WavInspectionService {
           );
 
           if (audioFormatCode != 1) {
-            throw FormatException(
+            throw UnsupportedAudioFormatException(
               'Unsupported WAV encoding: '
               '$audioFormatCode. '
               'Only integer PCM is supported.',
@@ -160,13 +171,13 @@ class WavInspectionService {
           }
         } else if (chunkId == 'data') {
           if (dataOffset != null) {
-            throw const FormatException(
+            throw const InvalidAudioStructureException(
               'Duplicate WAV audio data chunk.',
             );
           }
 
           if (audioFormatCode == null) {
-            throw const FormatException(
+            throw const InvalidAudioStructureException(
               'WAV format chunk must precede audio data.',
             );
           }
@@ -186,13 +197,13 @@ class WavInspectionService {
           byteRate == null ||
           blockAlign == null ||
           bitsPerSample == null) {
-        throw const FormatException(
+        throw const InvalidAudioStructureException(
           'Required WAV format chunk is missing.',
         );
       }
 
       if (dataOffset == null || dataSizeBytes == null) {
-        throw const FormatException(
+        throw const InvalidAudioStructureException(
           'Required WAV audio data chunk is missing.',
         );
       }
@@ -210,7 +221,7 @@ class WavInspectionService {
           fileSizeBytes: fileSize,
         );
       } on ArgumentError catch (error) {
-        throw FormatException(
+        throw InvalidAudioStructureException(
           'Invalid WAV technical properties: $error',
         );
       }
@@ -235,7 +246,7 @@ class WavInspectionService {
       );
 
       if (bytesRead == 0) {
-        throw const FormatException(
+        throw const InvalidAudioStructureException(
           'Unexpected end of WAV file.',
         );
       }
