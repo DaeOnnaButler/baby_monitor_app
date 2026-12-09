@@ -13,8 +13,12 @@ import 'package:path_provider/path_provider.dart';
 import '../../models/audio/audio_capture_config.dart';
 import '../../models/audio/audio_capture_end_reason.dart';
 import '../../models/audio/audio_metadata.dart';
+import '../../models/audio/imported_audio.dart';
+import '../../models/audio/audio_import_exception.dart';
+import '../../services/audio/external_audio_import_service.dart';
 import '../../models/audio/audio_source.dart' as capture_source;
 import '../../widgets/audio/audio_capture_mode_selector.dart';
+import '../../widgets/audio/audio_metadata_panel.dart';
 import '../../services/recording_storage_service.dart';
 import '../../services/audio/audio_recorder_interface.dart';
 import '../../services/audio/native_audio_recorder.dart';
@@ -57,6 +61,9 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
 
   late final RecordingStorageService _storageService;
   late final PregnancyStorageService _pregnancyStorage;
+  late final ExternalAudioImportService _externalImportService;
+
+  ImportedAudio? _pendingImportedAudio;
 
   final Stopwatch _recordingStopwatch = Stopwatch();
 
@@ -141,6 +148,10 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
     _player = widget.player ?? NativeAudioPlayer();
 
     _storageService = widget.storageService ?? RecordingStorageService();
+
+    _externalImportService = ExternalAudioImportService(
+      temporaryDirectoryProvider: widget.temporaryDirectoryProvider,
+    );
 
     _appLifecycleState = WidgetsBinding.instance.lifecycleState;
 
@@ -760,6 +771,7 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
     SaveRecordingResult result,
   ) async {
     final path = _filePath;
+    final importedAudio = _pendingImportedAudio;
 
     if (path == null || !_hasUnsavedRecording) {
       return;
@@ -768,7 +780,8 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
     try {
       final recording = await _storageService.saveRecording(
         sourcePath: path,
-        createdAt: _recordingStartedAt ?? DateTime.now(),
+        createdAt:
+            importedAudio?.importedAt ?? _recordingStartedAt ?? DateTime.now(),
         duration: _recordingDuration,
         name: result.name,
         notes: result.notes,
@@ -790,6 +803,7 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
         _currentAudioMetadata = recording.audioMetadata;
         _recordingDuration = recording.effectiveDuration;
         _hasUnsavedRecording = false;
+        _pendingImportedAudio = null;
         _capturePregnancyId = null;
         _pendingSaveResult = null;
         _pendingAudioMetadata = null;
@@ -798,10 +812,16 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
       // Remove the temporary copy after saving.
 
       try {
-        final temporaryFile = File(path);
+        if (importedAudio != null) {
+          await _externalImportService.discardImport(
+            importedAudio,
+          );
+        } else {
+          final temporaryFile = File(path);
 
-        if (path != savedPath && await temporaryFile.exists()) {
-          await temporaryFile.delete();
+          if (path != savedPath && await temporaryFile.exists()) {
+            await temporaryFile.delete();
+          }
         }
       } catch (e) {
         debugPrint(
@@ -863,11 +883,16 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
     if (!_hasUnsavedRecording) return;
 
     final path = _filePath;
+    final importedAudio = _pendingImportedAudio;
 
     try {
       await _player.stop();
 
-      if (path != null) {
+      if (importedAudio != null) {
+        await _externalImportService.discardImport(
+          importedAudio,
+        );
+      } else if (path != null) {
         final temporaryFile = File(path);
 
         if (await temporaryFile.exists()) {
@@ -879,6 +904,7 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
 
       setState(() {
         _filePath = null;
+        _pendingImportedAudio = null;
         _recordingName = null;
         _recordingStartedAt = null;
         _capturePregnancyId = null;
@@ -977,45 +1003,99 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
       _isPickingAudio = true;
     });
 
+    ImportedAudio? preparedImport;
+
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.audio,
         allowMultiple: false,
+        withData: false,
       );
 
-      if (!mounted) return;
+      if (!mounted || result == null) return;
 
-      if (result == null) return;
-
-      final path = result.files.single.path;
+      final selectedFile = result.files.single;
+      final path = selectedFile.path;
 
       if (path == null) {
         _showMessage(
           'Unable to access the selected audio file.',
         );
-
         return;
       }
 
-      setState(() {
-        _filePath = path;
-        _recordingName = result.files.single.name;
-        _recordingStartedAt = null;
-        _capturePregnancyId = null;
-        _pendingAudioMetadata = null;
-        _currentAudioMetadata = null;
-        _recordingDuration = Duration.zero;
-        _hasUnsavedRecording = false;
-      });
-    } catch (e) {
-      debugPrint(
-        'Error picking audio file: ${e.runtimeType}',
+      preparedImport = await _externalImportService.importFile(
+        sourcePath: path,
+        originalFileName: selectedFile.name,
       );
 
-      _showMessage(
-        'Unable to open the selected audio file.',
+      if (!mounted) return;
+
+      final importedAudio = preparedImport;
+
+      // Imported audio is unassigned by default.
+      // Its original acquisition date may be unknown.
+
+      setState(() {
+        _pendingImportedAudio = importedAudio;
+        _filePath = importedAudio.localPath;
+        _recordingName = importedAudio.originalFileName;
+
+        _recordingStartedAt = null;
+        _capturePregnancyId = null;
+        _pendingSaveResult = null;
+
+        _pendingAudioMetadata = importedAudio.metadata;
+        _currentAudioMetadata = importedAudio.metadata;
+
+        _recordingDuration = importedAudio.measuredDuration ?? Duration.zero;
+
+        _hasUnsavedRecording = true;
+
+        _generateSampleWaveform();
+      });
+
+      // Ownership has transferred to the page.
+      preparedImport = null;
+
+      if (importedAudio.requiresReview) {
+        _showMessage(
+          'Audio imported. Technical inspection is limited. '
+          'Review the file before saving.',
+        );
+      } else {
+        _showMessage(
+          'Audio imported successfully. '
+          'Preview or save your recording.',
+        );
+      }
+    } on AudioImportException catch (e) {
+      if (mounted) {
+        _showMessage(e.message);
+      }
+    } catch (e) {
+      debugPrint(
+        'External audio import failed: \${e.runtimeType}',
       );
+
+      if (mounted) {
+        _showMessage(
+          'Unable to import the selected audio file.',
+        );
+      }
     } finally {
+      if (preparedImport != null) {
+        try {
+          await _externalImportService.discardImport(
+            preparedImport,
+          );
+        } catch (e) {
+          debugPrint(
+            'Import cleanup failed: \${e.runtimeType}',
+          );
+        }
+      }
+
       if (mounted) {
         setState(() {
           _isPickingAudio = false;
@@ -1340,7 +1420,9 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
                   icon: const Icon(
                     Icons.upload_file_outlined,
                   ),
-                  label: const Text('Import audio'),
+                  label: Text(
+                    _isPickingAudio ? 'Importing audio...' : 'Import audio',
+                  ),
                 ),
               ),
 
@@ -1348,8 +1430,16 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
 
               // Current recording
 
-              if (_filePath != null && !_isRecording)
+              if (_filePath != null && !_isRecording) ...[
                 _buildCurrentRecordingCard(context),
+                if (_currentAudioMetadata != null) ...[
+                  const SizedBox(height: 12),
+                  AudioMetadataPanel(
+                    key: ValueKey(_filePath),
+                    metadata: _currentAudioMetadata!,
+                  ),
+                ],
+              ],
 
               // Unsaved recording recovery
 
@@ -1522,9 +1612,17 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
         ? 'Recording in progress'
         : _isPlaying
             ? 'Playing recording'
-            : _isLoadingAudio
-                ? 'Loading audio...'
-                : 'Ready to record';
+            : _isPickingAudio
+                ? 'Importing audio...'
+                : _isLoadingAudio
+                    ? 'Loading audio...'
+                    : _pendingImportedAudio != null
+                        ? 'Imported audio ready for review'
+                        : _hasUnsavedRecording
+                            ? 'Recording ready for review'
+                            : _filePath != null
+                                ? 'Audio ready for playback'
+                                : 'Ready to record';
 
     final duration =
         _isRecording ? _recordingStopwatch.elapsed : _recordingDuration;
@@ -1655,8 +1753,11 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${_hasMeasuredDuration ? 'Measured duration' : 'Estimated duration'}: '
-                        '${_formatDuration(_recordingDuration)}',
+                        _recordingDuration == Duration.zero &&
+                                !_hasMeasuredDuration
+                            ? 'Duration: Unknown'
+                            : '${_hasMeasuredDuration ? 'Measured duration' : 'Estimated duration'}: '
+                                '${_formatDuration(_recordingDuration)}',
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
