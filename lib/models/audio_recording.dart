@@ -1,3 +1,5 @@
+import 'audio/audio_metadata.dart';
+
 class AudioRecording {
   final String id;
   final String name;
@@ -6,6 +8,7 @@ class AudioRecording {
   final Duration duration;
   final String notes;
   final bool isFavorite;
+  final AudioMetadata? audioMetadata;
 
   // Optional pregnancy and baby associations.
   final String? pregnancyId;
@@ -19,6 +22,7 @@ class AudioRecording {
     required this.duration,
     this.notes = '',
     this.isFavorite = false,
+    this.audioMetadata,
     this.pregnancyId,
     List<String> babyIds = const [],
   }) : babyIds = List<String>.unmodifiable(
@@ -47,6 +51,8 @@ class AudioRecording {
 
   // Association helpers.
 
+  bool get hasAudioMetadata => audioMetadata != null;
+
   bool get hasPregnancy => pregnancyId != null;
 
   bool get hasBabyAssociations => babyIds.isNotEmpty;
@@ -74,6 +80,7 @@ class AudioRecording {
       'isFavorite': isFavorite,
       'pregnancyId': pregnancyId,
       'babyIds': babyIds,
+      if (audioMetadata != null) 'audioMetadata': audioMetadata!.toJson(),
     };
   }
 
@@ -94,6 +101,13 @@ class AudioRecording {
       ),
       notes: json['notes'] as String? ?? '',
       isFavorite: json['isFavorite'] as bool? ?? false,
+      audioMetadata: json['audioMetadata'] == null
+          ? null
+          : AudioMetadata.fromJson(
+              Map<String, dynamic>.from(
+                json['audioMetadata'] as Map,
+              ),
+            ),
       pregnancyId: json['pregnancyId'] as String?,
       babyIds: (json['babyIds'] as List<dynamic>?)?.cast<String>() ?? const [],
     );
@@ -129,6 +143,7 @@ class AudioRecording {
       isFavorite: isFavorite ?? this.isFavorite,
       pregnancyId: updatedPregnancyId,
       babyIds: updatedBabyIds,
+      audioMetadata: audioMetadata,
     );
   }
 }

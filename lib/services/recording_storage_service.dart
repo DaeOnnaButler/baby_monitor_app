@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../models/audio/audio_metadata.dart';
 import '../models/audio_recording.dart';
 import 'pregnancy_storage_service.dart';
 
@@ -170,6 +171,7 @@ class RecordingStorageService {
     String name = '',
     String notes = '',
     bool isFavorite = false,
+    AudioMetadata? audioMetadata,
     String? pregnancyId,
     List<String> babyIds = const [],
   }) {
@@ -210,6 +212,7 @@ class RecordingStorageService {
         duration: duration,
         notes: notes.trim(),
         isFavorite: isFavorite,
+        audioMetadata: audioMetadata,
         pregnancyId: pregnancyId,
         babyIds: selectedBabyIds,
       );
