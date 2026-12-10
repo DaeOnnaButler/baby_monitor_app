@@ -18,6 +18,7 @@ import '../../models/audio/audio_source.dart' as capture_source;
 import '../../widgets/audio/audio_capture_mode_selector.dart';
 import '../../widgets/audio/audio_metadata_panel.dart';
 import '../../widgets/audio/audio_waveform_preview.dart';
+import '../../widgets/audio/advanced_audio_analysis_panel.dart';
 import '../../widgets/audio/live_amplitude_widget.dart';
 import '../../core/audio/live_amplitude_buffer.dart';
 import '../../services/recording_storage_service.dart';
@@ -1474,6 +1475,22 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
                     metadata: _currentAudioMetadata!,
                   ),
                 ],
+              ],
+
+              // Advanced experimental audio analysis
+
+              if (_filePath != null &&
+                  !_isRecording &&
+                  !_isStartingRecording &&
+                  !_isStoppingRecording &&
+                  !_isPickingAudio) ...[
+                const SizedBox(height: 12),
+                AdvancedAudioAnalysisPanel(
+                  key: ValueKey(
+                    'advanced-analysis-${_filePath!}',
+                  ),
+                  filePath: _filePath!,
+                ),
               ],
 
               // Unsaved recording recovery
