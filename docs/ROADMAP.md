@@ -467,3 +467,125 @@ All research integrations, insurance verification systems, and clinical monitori
 - Connect shared profile information to Home and Insights.
 - Implement secure account-specific storage.
 - Add automated unit and integration tests.
+
+---
+
+## v2.7 — Digital Audio Filtering Foundation
+
+### Completed capabilities
+
+- Digital filter configuration and validation
+- Stable biquad filter coefficients
+- Low-pass and high-pass filtering
+- Band-pass and notch filtering
+- Cascaded second-order-section filtering
+- Streaming multichannel audio processing
+- Independent filter states for each audio channel
+- PCM WAV generation at 16, 24, and 32 bits
+- Original recording preservation
+- SHA-256 file integrity verification
+- Processing provenance and reproducibility
+- Sample-level original-versus-processed comparison
+- Frequency spectrum and band power comparison
+- Consolidated research comparison results
+- Structured JSON experiment metadata
+
+### Verification results
+
+- 992 of 992 Flutter regression tests passed
+- 79 of 79 numerical verification checks passed
+- Zero analyzer errors
+- Zero analyzer warnings
+- 24 informational lint findings in existing UI files
+
+These results establish software and numerical correctness
+for the tested scenarios, not clinical validity.
+
+### Revised development strategy
+
+SoundScope development will proceed through parallel
+research workstreams rather than a strictly sequential
+implementation schedule.
+
+#### Workstream A — Acoustic Research
+
+- Step 44: Digital audio filtering — completed
+- Step 45: Environmental noise reduction
+- Step 46: Maternal acoustic interference reduction
+- Step 47: Experimental fetal acoustic source separation
+- Step 48: Original and processed playback comparison
+- Step 49: Audio quality assessment
+- Step 50: Scientific validation framework
+
+Steps 45–50 are temporarily deferred while environmental
+and passive monitoring foundations are developed.
+
+#### Workstream B — Environmental Research
+
+- Step 51: Ellona integration feasibility
+- Environmental measurement models
+- Environmental sensor registration
+- Environmental data provider interfaces
+- Simulated environmental measurements
+- CSV and JSON environmental data imports
+- Vendor API integration, subject to access
+- Environmental exposure analysis
+
+#### Workstream C — Passive Monitoring
+
+- Step 52: Beiwe integration feasibility
+- Step 53: GPS and accelerometer integration
+- Sensor permissions and participant controls
+- Configurable data collection
+- Battery and resource management
+
+#### Workstream D — Multimodal Research
+
+- Step 54: Multimodal data synchronization
+- Research session identifiers
+- Timestamp normalization
+- Clock synchronization and uncertainty
+- Missing data and quality indicators
+- Cross-modality research analysis
+
+#### Workstream E — Researcher Portal
+
+- Dedicated researcher-facing web application
+- Study and participant management
+- Research consent management
+- Environmental sensor management
+- Advanced acoustic analysis
+- Multimodal data visualization
+- Experiment reproducibility
+- Controlled research data exports
+- Secure research database
+- Role-based access controls and audit logging
+
+The patient-facing application will prioritize simplicity
+and accessibility while the researcher portal will provide
+advanced scientific analysis and study management.
+
+### Immediate development order
+
+1. Complete the v2.7 GitHub checkpoint.
+2. Begin Step 51 — Ellona environmental monitoring.
+3. Begin Step 52 — Beiwe feasibility.
+4. Develop GPS and accelerometer infrastructure.
+5. Resume advanced acoustic research.
+6. Establish multimodal synchronization.
+7. Develop the dedicated researcher portal.
+
+### Research safety and privacy requirements
+
+No real participant data will be collected until appropriate
+security infrastructure, informed consent, research approvals,
+data governance, and access controls are established.
+
+Personal recordings and research recordings must remain
+logically separated.
+
+Environmental and passive monitoring must be transparent,
+consent-controlled, and configurable by participants.
+
+Experimental acoustic analysis must not be represented as
+clinically validated fetal monitoring.

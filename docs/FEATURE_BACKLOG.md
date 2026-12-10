@@ -794,3 +794,53 @@ Allow users to personalize how they complete wellness check-ins based on their i
 ### Acceptance Criteria
 
 Users can switch between supported logging experiences without losing previously saved information. All logging experiences maintain consistent validation, privacy protections, and persistent storage.
+---
+
+## Expanded Research Infrastructure Backlog
+
+| ID | Feature | Priority | Status |
+|---|---|---|---|
+| SS022 | Environmental measurement models | P1 | Planned |
+| SS023 | Environmental sensor registration | P1 | Planned |
+| SS024 | Environmental data provider interface | P1 | Planned |
+| SS025 | Simulated environmental data provider | P1 | Planned |
+| SS026 | Environmental CSV and JSON imports | P1 | Planned |
+| SS027 | Ellona API adapter | P1 | Feasibility pending |
+| SS028 | Environmental exposure analysis | P2 | Planned |
+| SS029 | Multimodal research sessions | P1 | Planned |
+| SS030 | Cross-sensor timestamp synchronization | P1 | Planned |
+| SS031 | Dedicated researcher web portal | P1 | Planned |
+| SS032 | Research study management | P1 | Planned |
+| SS033 | Research participant management | P1 | Planned |
+| SS034 | Research consent management | P0 | Planned |
+| SS035 | Secure research database | P0 | Planned |
+| SS036 | Role-based research access controls | P0 | Planned |
+| SS037 | Research audit logging | P0 | Planned |
+| SS038 | Acoustic experiment management | P1 | Planned |
+| SS039 | Multimodal research visualization | P2 | Planned |
+| SS040 | Controlled research data exports | P1 | Planned |
+| SS041 | Patient interface simplification | P2 | Planned |
+| SS042 | Research data quality assessment | P1 | Planned |
+| SS043 | Research annotation and labeling | P1 | Planned |
+| SS044 | Research retention and withdrawal controls | P0 | Planned |
+| SS045 | Legacy UI and logging security review | P1 | Planned |
+
+### Priority definitions
+
+- P0: Security, privacy, consent, or research deployment blocker
+- P1: Core research functionality
+- P2: Enhancement or secondary functionality
+
+### Development checkpoint
+
+Digital audio filtering foundation completed.
+
+Verification:
+- Flutter regression tests: 992 passed
+- Numerical audio filtering checks: 79 passed
+- Analyzer errors: 0
+- Analyzer warnings: 0
+- Informational lint findings: 24
+
+Ellona hardware capabilities and API access remain
+unverified. Initial development will use synthetic data.
