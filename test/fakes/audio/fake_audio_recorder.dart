@@ -6,6 +6,26 @@ import 'package:record/record.dart';
 import 'package:fetal_monitoring_app_new/services/audio/audio_recorder_interface.dart';
 
 class FakeAudioRecorder implements AudioRecorderInterface {
+  double currentAmplitudeDb = -40.0;
+
+  int amplitudeRequestCount = 0;
+
+  bool amplitudeShouldFail = false;
+
+  @override
+  Future<Amplitude> getAmplitude() async {
+    amplitudeRequestCount++;
+
+    if (amplitudeShouldFail) {
+      throw StateError('Simulated amplitude failure');
+    }
+
+    return Amplitude(
+      current: currentAmplitudeDb,
+      max: currentAmplitudeDb,
+    );
+  }
+
   final StreamController<RecordState> _states =
       StreamController<RecordState>.broadcast();
 

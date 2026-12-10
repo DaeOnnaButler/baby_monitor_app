@@ -18,6 +18,9 @@ abstract interface class AudioRecorderInterface {
 
   Future<bool> isPaused();
 
+  /// Returns the current microphone amplitude in dBFS.
+  Future<Amplitude> getAmplitude();
+
   Stream<RecordState> onStateChanged();
 
   Future<void> dispose();

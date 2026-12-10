@@ -9,6 +9,7 @@ import '../../models/audio_recording.dart';
 import '../../models/pregnancy_profile.dart';
 import '../../services/pregnancy_storage_service.dart';
 import '../../services/recording_storage_service.dart';
+import '../../widgets/audio/saved_audio_analysis.dart';
 
 class SavedRecordingsPage extends StatefulWidget {
   final String? initialPregnancyId;
@@ -60,6 +61,7 @@ class _SavedRecordingsPageState extends State<SavedRecordingsPage> {
 
   String _searchQuery = '';
   String? _playingId;
+  String? _expandedAnalysisId;
   String? _errorMessage;
 
   // --------------------------------------------------
@@ -1126,6 +1128,7 @@ class _SavedRecordingsPageState extends State<SavedRecordingsPage> {
     final colors = theme.colorScheme;
 
     final isPlaying = _playingId == recording.id;
+    final isAnalysisExpanded = _expandedAnalysisId == recording.id;
 
     return Card(
       key: ValueKey(recording.id),
@@ -1299,6 +1302,39 @@ class _SavedRecordingsPageState extends State<SavedRecordingsPage> {
                 },
               ),
             ],
+
+            // On-demand audio analysis
+
+            const SizedBox(height: 8),
+
+            TextButton.icon(
+              onPressed: () {
+                setState(() {
+                  _expandedAnalysisId =
+                      isAnalysisExpanded ? null : recording.id;
+                });
+              },
+              icon: Icon(
+                isAnalysisExpanded ? Icons.expand_less : Icons.graphic_eq,
+              ),
+              label: Text(
+                isAnalysisExpanded
+                    ? 'Hide audio analysis'
+                    : 'View audio analysis',
+              ),
+            ),
+
+            if (isAnalysisExpanded)
+              SavedAudioAnalysis(
+                key: ValueKey(
+                  'analysis-${recording.id}',
+                ),
+                recording: recording,
+                storageService: _storageService,
+                positionStream: _player.positionStream,
+                playbackDuration: isPlaying ? _player.duration : null,
+                isPlaying: isPlaying,
+              ),
 
             // Personal note
 

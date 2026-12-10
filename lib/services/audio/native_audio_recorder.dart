@@ -48,6 +48,11 @@ class NativeAudioRecorder implements AudioRecorderInterface {
   }
 
   @override
+  Future<Amplitude> getAmplitude() {
+    return _recorder.getAmplitude();
+  }
+
+  @override
   Stream<RecordState> onStateChanged() {
     return _recorder.onStateChanged();
   }

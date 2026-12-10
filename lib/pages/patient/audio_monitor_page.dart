@@ -1,13 +1,11 @@
 import '../../services/pregnancy_storage_service.dart';
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:record/record.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:fl_chart/fl_chart.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../models/audio/audio_capture_config.dart';
@@ -19,6 +17,9 @@ import '../../services/audio/external_audio_import_service.dart';
 import '../../models/audio/audio_source.dart' as capture_source;
 import '../../widgets/audio/audio_capture_mode_selector.dart';
 import '../../widgets/audio/audio_metadata_panel.dart';
+import '../../widgets/audio/audio_waveform_preview.dart';
+import '../../widgets/audio/live_amplitude_widget.dart';
+import '../../core/audio/live_amplitude_buffer.dart';
 import '../../services/recording_storage_service.dart';
 import '../../services/audio/audio_recorder_interface.dart';
 import '../../services/audio/native_audio_recorder.dart';
@@ -119,9 +120,22 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
   // Visualization
   // --------------------------------------------------
 
-  List<double> _waveformData = [];
-
   Timer? _timer;
+
+  final LiveAmplitudeBuffer _liveAmplitudeBuffer = LiveAmplitudeBuffer();
+
+  bool _amplitudeRequestInProgress = false;
+  bool _amplitudeUnavailable = false;
+  int _amplitudeSession = 0;
+
+  bool get _canMonitorAmplitude =>
+      mounted &&
+      _isRecording &&
+      !_isStartingRecording &&
+      !_isStoppingRecording &&
+      !_backgroundStopRequested &&
+      _interruptionReason == null &&
+      _isAppForeground;
 
   StreamSubscription<PlayerState>? _playerSubscription;
   StreamSubscription<RecordState>? _recorderSubscription;
@@ -157,8 +171,6 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
 
     WidgetsBinding.instance.addObserver(this);
 
-    _generateSampleWaveform();
-
     _recorderSubscription = _recorder.onStateChanged().listen(
       _handleRecorderState,
       onError: (Object error) {
@@ -186,7 +198,6 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
 
         setState(() {
           _isPlaying = false;
-          _generateSampleWaveform();
         });
       }
     });
@@ -317,32 +328,61 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
   }
 
   // --------------------------------------------------
-  // Simulated visualization
+  // Recording timer
   // --------------------------------------------------
 
-  void _generateSampleWaveform() {
-    final random = Random();
+  Future<void> _pollMicrophoneAmplitude() async {
+    if (!_canMonitorAmplitude || _amplitudeRequestInProgress) {
+      return;
+    }
 
-    _waveformData = List.generate(
-      50,
-      (index) => random.nextDouble() * 20 + 5,
-    );
+    final session = _amplitudeSession;
+    _amplitudeRequestInProgress = true;
+
+    try {
+      final amplitude = await _recorder.getAmplitude();
+
+      if (!_canMonitorAmplitude || session != _amplitudeSession) {
+        return;
+      }
+
+      setState(() {
+        _amplitudeUnavailable = !_liveAmplitudeBuffer.add(amplitude.current);
+      });
+    } catch (_) {
+      if (!_canMonitorAmplitude || session != _amplitudeSession) {
+        return;
+      }
+
+      setState(() {
+        _amplitudeUnavailable = true;
+      });
+    } finally {
+      _amplitudeRequestInProgress = false;
+    }
   }
 
-  void _startSimulatedVisualization() {
+  /// Refreshes elapsed time and microphone levels.
+  void _startRecordingTimer() {
     _timer?.cancel();
+
+    _amplitudeSession++;
+    _liveAmplitudeBuffer.clear();
+    _amplitudeUnavailable = false;
 
     _timer = Timer.periodic(
       const Duration(milliseconds: 100),
       (timer) {
-        if (!mounted || (!_isRecording && !_isPlaying)) {
+        if (!mounted || !_isRecording) {
           timer.cancel();
           return;
         }
 
-        setState(() {
-          _generateSampleWaveform();
-        });
+        if (_canMonitorAmplitude) {
+          unawaited(_pollMicrophoneAmplitude());
+        }
+
+        setState(() {});
       },
     );
   }
@@ -496,7 +536,7 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
         return;
       }
 
-      _startSimulatedVisualization();
+      _startRecordingTimer();
     } catch (e) {
       _recordingStopwatch.stop();
       debugPrint(
@@ -549,6 +589,8 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
     }
 
     final originalPath = _filePath;
+
+    _amplitudeSession++;
 
     setState(() {
       _isStoppingRecording = true;
@@ -616,7 +658,6 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
         _recordingDuration = elapsed;
         _filePath = recoveredPath;
         _hasUnsavedRecording = recoveredPath != null;
-        _generateSampleWaveform();
 
         if (recoveredPath == null) {
           _capturePregnancyId = null;
@@ -916,8 +957,6 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
         _isPlaying = false;
 
         _recordingStopwatch.reset();
-
-        _generateSampleWaveform();
       });
 
       _showMessage('Recording discarded.');
@@ -1051,8 +1090,6 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
         _recordingDuration = importedAudio.measuredDuration ?? Duration.zero;
 
         _hasUnsavedRecording = true;
-
-        _generateSampleWaveform();
       });
 
       // Ownership has transferred to the page.
@@ -1149,8 +1186,6 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
         }
       });
 
-      _startSimulatedVisualization();
-
       await _player.play();
     } catch (e) {
       debugPrint(
@@ -1162,7 +1197,6 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
       if (mounted) {
         setState(() {
           _isPlaying = false;
-          _generateSampleWaveform();
         });
       }
 
@@ -1193,7 +1227,6 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
 
       setState(() {
         _isPlaying = false;
-        _generateSampleWaveform();
       });
     } catch (e) {
       debugPrint(
@@ -1229,7 +1262,6 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
       setState(() {
         _isPlaying = false;
         _isLoadingAudio = false;
-        _generateSampleWaveform();
       });
 
       await Navigator.push(
@@ -1275,6 +1307,9 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+
+    _amplitudeSession++;
+    _liveAmplitudeBuffer.clear();
 
     _timer?.cancel();
 
@@ -1627,6 +1662,13 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
     final duration =
         _isRecording ? _recordingStopwatch.elapsed : _recordingDuration;
 
+    final filePath = _filePath;
+
+    final canDisplayWaveform = filePath != null &&
+        !_isRecording &&
+        !_isStartingRecording &&
+        !_isStoppingRecording;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -1641,6 +1683,7 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
             Text(
               status,
               style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
@@ -1650,55 +1693,55 @@ class _AudioMonitorPageState extends State<AudioMonitorPage>
               ),
             ),
             const SizedBox(height: 20),
-            SizedBox(
-              height: 150,
-              child: LineChart(
-                LineChartData(
-                  minY: 0,
-                  maxY: 30,
-                  gridData: const FlGridData(
-                    show: false,
-                  ),
-                  titlesData: const FlTitlesData(
-                    show: false,
-                  ),
-                  borderData: FlBorderData(
-                    show: false,
-                  ),
-                  lineBarsData: [
-                    LineChartBarData(
-                      spots: _waveformData
-                          .asMap()
-                          .entries
-                          .map(
-                            (entry) => FlSpot(
-                              entry.key.toDouble(),
-                              entry.value,
-                            ),
-                          )
-                          .toList(),
-                      isCurved: true,
-                      color: waveformColor,
-                      barWidth: 2,
-                      dotData: const FlDotData(
-                        show: false,
+            if (_canMonitorAmplitude)
+              LiveAmplitudeWidget(
+                readings: _liveAmplitudeBuffer.readings,
+                minimumDb: _liveAmplitudeBuffer.minimumDb,
+                monitoringUnavailable: _amplitudeUnavailable,
+              )
+            else if (canDisplayWaveform)
+              AudioWaveformPreview(
+                key: ValueKey(filePath),
+                filePath: filePath,
+              )
+            else
+              SizedBox(
+                height: 150,
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _isRecording ? Icons.mic : Icons.multitrack_audio,
+                        size: 48,
+                        color: waveformColor,
                       ),
-                      belowBarData: BarAreaData(
-                        show: true,
-                        color: waveformColor.withValues(
-                          alpha: 0.15,
-                        ),
+                      const SizedBox(height: 12),
+                      Text(
+                        _isRecording
+                            ? 'Capturing original audio'
+                            : _isStoppingRecording
+                                ? 'Finalizing recording...'
+                                : _isPickingAudio
+                                    ? 'Preparing imported audio...'
+                                    : _isStartingRecording
+                                        ? 'Preparing recorder...'
+                                        : 'No audio signal selected',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium,
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 8),
+                      Text(
+                        _isRecording
+                            ? 'Measured waveform available after recording.'
+                            : 'Record or import audio to view its waveform.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Simulated audio visualization',
-              style: theme.textTheme.bodySmall,
-            ),
           ],
         ),
       ),
